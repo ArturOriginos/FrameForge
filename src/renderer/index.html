@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: blob:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FrameForge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg id="svgDefs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+  <header id="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#5b7cff"/><path d="M12 9v14l11-7z" fill="#fff"/><rect x="7" y="9" width="2.4" height="14" rx="1.2" fill="#fff" opacity=".85"/></svg>
+      <b>FrameForge</b>
+    </div>
+    <nav class="menu">
+      <button data-cmd="new" title="Новый проект"><i data-i="file"></i>Новый</button>
+      <button data-cmd="open" title="Открыть проект (Ctrl+O)"><i data-i="folder"></i>Открыть</button>
+      <button data-cmd="save" title="Сохранить проект (Ctrl+S)"><i data-i="save"></i>Сохранить</button>
+      <span class="sep"></span>
+      <button data-cmd="import" title="Добавить видео, аудио, картинки (Ctrl+I)"><i data-i="import"></i>Импорт</button>
+      <span class="sep"></span>
+      <button data-cmd="undo" title="Отменить (Ctrl+Z)" class="ico"><i data-i="undo"></i></button>
+      <button data-cmd="redo" title="Повторить (Ctrl+Y)" class="ico"><i data-i="redo"></i></button>
+    </nav>
+    <div id="projTitle" title="Название проекта"></div>
+    <button data-cmd="help" title="Инструкция (F1)"><i data-i="help"></i>Справка</button>
+    <button id="btnExport" class="primary" data-cmd="export" title="Сохранить готовое видео (Ctrl+E)"><i data-i="film"></i>Экспорт</button>
+  </header>
+
+  <main id="work">
+    <aside id="left">
+      <div class="tabs">
+        <button class="tab on" data-tab="media">Мои файлы</button>
+        <button class="tab" data-tab="lib">Библиотека</button>
+      </div>
+      <div id="tab-media" class="tabpane">
+        <div class="pane-tools"><button class="btn wide" data-cmd="import"><i data-i="plus"></i>Добавить файлы</button></div>
+        <div id="mediaGrid" class="grid"></div>
+        <div id="mediaEmpty" class="empty">
+          <i data-i="film" style="width:30px;height:30px"></i>
+          <p>Здесь появятся ваши видео, музыка и картинки.</p>
+          <p class="dim">Перетащите файлы в окно или нажмите «Добавить файлы».</p>
+        </div>
+      </div>
+      <div id="tab-lib" class="tabpane" hidden>
+        <div id="libCats" class="pills"></div>
+        <div id="libGrid" class="grid"></div>
+      </div>
+    </aside>
+
+    <section id="center">
+      <div id="stage">
+        <canvas id="screen"></canvas>
+        <div id="stageEmpty"><b>Пустой проект</b><span>Добавьте файлы слева и перетащите их на дорожки внизу</span></div>
+      </div>
+      <div id="transport">
+        <span id="tcNow" class="tc">00:00:00:00</span>
+        <div class="tbtns">
+          <button data-cmd="toStart" title="В начало (Home)"><i data-i="skipBack"></i></button>
+          <button data-cmd="stepBack" title="Кадр назад (←)"><i data-i="stepBack"></i></button>
+          <button id="btnPlay" class="round" data-cmd="play" title="Пуск / пауза (Пробел)"><i data-i="play"></i></button>
+          <button data-cmd="stepFwd" title="Кадр вперёд (→)"><i data-i="stepFwd"></i></button>
+          <button data-cmd="toEnd" title="В конец (End)"><i data-i="skipFwd"></i></button>
+        </div>
+        <span id="tcEnd" class="tc dim">/ 00:00:00:00</span>
+        <label class="vol" title="Громкость предпросмотра"><i data-i="volume"></i><input type="range" id="masterVol" min="0" max="100" value="100"></label>
+      </div>
+    </section>
+
+    <aside id="right">
+      <div class="pane-title" id="inspTitle">Проект</div>
+      <div id="insp"></div>
+    </aside>
+  </main>
+
+  <section id="timeline">
+    <div id="split" title="Потяните, чтобы изменить высоту таймлайна"></div>
+    <div class="tl-tools">
+      <div class="grp">
+        <button data-cmd="split" title="Разрезать клип по указателю (S)"><i data-i="scissors"></i>Разрезать</button>
+        <button data-cmd="del" title="Удалить (Delete)"><i data-i="trash"></i>Удалить</button>
+        <button data-cmd="ripple" title="Удалить и сдвинуть соседей (Shift+Delete)"><i data-i="ripple"></i>Удалить со сдвигом</button>
+        <button data-cmd="dup" title="Дублировать (Ctrl+D)"><i data-i="copy"></i>Дублировать</button>
+        <button data-cmd="text" title="Добавить текст"><i data-i="type"></i>Текст</button>
+        <button data-cmd="trans" title="Переход между выбранным клипом и соседним (растворение, 1 с). Другие — в Библиотеке"><i data-i="blend"></i>Переход</button>
+      </div>
+      <div class="grp">
+        <button id="btnSnap" data-cmd="snap" class="toggle on" title="Примагничивание к краям клипов и указателю (N)"><i data-i="magnet"></i>Магнит</button>
+      </div>
+      <div class="grp right">
+        <button data-cmd="zoomOut" class="ico" title="Уменьшить масштаб (−)"><i data-i="zoomOut"></i></button>
+        <input type="range" id="zoomRange" min="0" max="100" value="50" title="Масштаб таймлайна (Ctrl + колесо)">
+        <button data-cmd="zoomIn" class="ico" title="Увеличить масштаб (+)"><i data-i="zoomIn"></i></button>
+        <button data-cmd="zoomFit" title="Показать весь проект">Вписать</button>
+      </div>
+    </div>
+    <div id="tlScroll">
+      <div id="tlContent">
+        <div id="tlRuler"></div>
+        <div id="tlRows"></div>
+        <div id="playhead"><span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="modalRoot"></div>
+  <div id="toasts"></div>
+
+  <script src="../shared.js"></script>
+  <script src="core.js"></script>
+  <script src="preview.js"></script>
+  <script src="timeline.js"></script>
+  <script src="panels.js"></script>
+  <script src="dialogs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

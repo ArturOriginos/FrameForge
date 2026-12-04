@@ -1,0 +1,474 @@
+{
+ "categories": [
+  {
+   "id": "text",
+   "name": "Заголовки",
+   "items": [
+    {
+     "kind": "text",
+     "name": "Заголовок",
+     "dur": 4,
+     "props": {
+      "text": "Заголовок",
+      "font": "Segoe UI",
+      "size": 13,
+      "bold": true,
+      "italic": false,
+      "color": "#ffffff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "soft",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Подзаголовок",
+     "dur": 4,
+     "props": {
+      "text": "Подзаголовок",
+      "font": "Segoe UI",
+      "size": 6.5,
+      "bold": false,
+      "italic": false,
+      "color": "#ffffff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "soft",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 12
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Плашка с именем",
+     "dur": 4,
+     "props": {
+      "text": "Имя Фамилия\nДолжность",
+      "font": "Segoe UI",
+      "size": 5.2,
+      "bold": true,
+      "italic": false,
+      "color": "#ffffff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": true,
+      "bgColor": "#1d4ed8",
+      "bgOpacity": 92,
+      "shadow": "none",
+      "align": "left"
+     },
+     "transform": {
+      "x": -22,
+      "y": 34
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Субтитры",
+     "dur": 4,
+     "props": {
+      "text": "Текст субтитров",
+      "font": "Segoe UI",
+      "size": 5,
+      "bold": false,
+      "italic": false,
+      "color": "#ffffff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": true,
+      "bgColor": "#000000",
+      "bgOpacity": 62,
+      "shadow": "none",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 38
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Неон",
+     "dur": 4,
+     "props": {
+      "text": "NEON",
+      "font": "Trebuchet MS",
+      "size": 15,
+      "bold": true,
+      "italic": false,
+      "color": "#5ff3ff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "glow",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Комикс",
+     "dur": 4,
+     "props": {
+      "text": "ВАУ!",
+      "font": "Impact",
+      "size": 17,
+      "bold": false,
+      "italic": false,
+      "color": "#ffd200",
+      "outline": 9,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "none",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Кино",
+     "dur": 4,
+     "props": {
+      "text": "ГЛАВА ПЕРВАЯ",
+      "font": "Georgia",
+      "size": 7,
+      "bold": false,
+      "italic": true,
+      "color": "#f3e9d2",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "soft",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "kind": "text",
+     "name": "Минимал",
+     "dur": 4,
+     "props": {
+      "text": "minimal",
+      "font": "Segoe UI",
+      "size": 9,
+      "bold": false,
+      "italic": false,
+      "color": "#ffffff",
+      "outline": 0,
+      "outlineColor": "#000000",
+      "bg": false,
+      "bgColor": "#000000",
+      "bgOpacity": 60,
+      "shadow": "soft",
+      "align": "center"
+     },
+     "transform": {
+      "x": 0,
+      "y": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "trans",
+   "name": "Переходы",
+   "items": [
+    {
+     "kind": "transition",
+     "name": "Растворение",
+     "type": "fade",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Через чёрный",
+     "type": "dipb",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Белая вспышка",
+     "type": "dipw",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Наезд слева",
+     "type": "slideL",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Наезд справа",
+     "type": "slideR",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Наезд сверху",
+     "type": "slideU",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Наезд снизу",
+     "type": "slideD",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Выталкивание влево",
+     "type": "pushL",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Выталкивание вправо",
+     "type": "pushR",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Выталкивание вверх",
+     "type": "pushU",
+     "dur": 1.0
+    },
+    {
+     "kind": "transition",
+     "name": "Выталкивание вниз",
+     "type": "pushD",
+     "dur": 1.0
+    }
+   ]
+  },
+  {
+   "id": "bg",
+   "name": "Фоны",
+   "items": [
+    {
+     "kind": "image",
+     "name": "Закат",
+     "file": "backgrounds/sunset.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Океан",
+     "file": "backgrounds/ocean.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Неон",
+     "file": "backgrounds/neon.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Полночь",
+     "file": "backgrounds/midnight.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Мята",
+     "file": "backgrounds/mint.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Графит с зерном",
+     "file": "backgrounds/graphite.png",
+     "dur": 5
+    }
+   ]
+  },
+  {
+   "id": "overlay",
+   "name": "Оверлеи",
+   "items": [
+    {
+     "kind": "image",
+     "name": "Виньетка",
+     "file": "overlays/vignette.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Кино-полосы",
+     "file": "overlays/letterbox.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Тень снизу",
+     "file": "overlays/bottom_shade.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Тёплый засвет",
+     "file": "overlays/light_leak.png",
+     "dur": 3
+    },
+    {
+     "kind": "image",
+     "name": "Белая рамка",
+     "file": "overlays/frame.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Видоискатель",
+     "file": "overlays/viewfinder.png",
+     "dur": 5
+    },
+    {
+     "kind": "image",
+     "name": "Плашка для титров",
+     "file": "overlays/lower_third_bar.png",
+     "dur": 4
+    }
+   ]
+  },
+  {
+   "id": "shape",
+   "name": "Стикеры",
+   "items": [
+    {
+     "kind": "image",
+     "name": "Звезда",
+     "file": "shapes/star.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Взрыв",
+     "file": "shapes/burst.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Сердце",
+     "file": "shapes/heart.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Стрелка",
+     "file": "shapes/arrow.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Кольцо",
+     "file": "shapes/ring.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Галочка",
+     "file": "shapes/check.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Кнопка Play",
+     "file": "shapes/play.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Облачко",
+     "file": "shapes/bubble.png",
+     "dur": 3,
+     "scale": 28
+    },
+    {
+     "kind": "image",
+     "name": "Молния",
+     "file": "shapes/bolt.png",
+     "dur": 3,
+     "scale": 28
+    }
+   ]
+  },
+  {
+   "id": "sound",
+   "name": "Звуки",
+   "items": [
+    {
+     "kind": "audio",
+     "name": "Дзинь",
+     "file": "sounds/ding.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Поп",
+     "file": "sounds/pop.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Клик",
+     "file": "sounds/click.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Свуш",
+     "file": "sounds/whoosh.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Успех",
+     "file": "sounds/chime.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Удар",
+     "file": "sounds/impact.wav"
+    },
+    {
+     "kind": "audio",
+     "name": "Спокойный фон (8 с)",
+     "file": "sounds/pad.wav"
+    }
+   ]
+  }
+ ]
+}

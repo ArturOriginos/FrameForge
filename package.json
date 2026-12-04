@@ -1,0 +1,45 @@
+{
+  "name": "frameforge",
+  "version": "1.0.0",
+  "description": "FrameForge — видеоредактор для Windows: многодорожечный монтаж, эффекты, текст, библиотека ассетов и экспорт в нужном качестве",
+  "main": "src/main.js",
+  "author": "FrameForge",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node tools/selftest.js",
+    "assets": "python tools/make_assets.py",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.frameforge.editor",
+    "productName": "FrameForge",
+    "asar": false,
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "artifactName": "FrameForge-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "FrameForge-Portable-${version}.exe"
+    }
+  }
+}
