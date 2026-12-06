@@ -1,16 +1,17 @@
 {
   "name": "frameforge",
-  "version": "1.0.0",
-  "description": "FrameForge — видеоредактор для Windows: многодорожечный монтаж, эффекты, текст, библиотека ассетов и экспорт в нужном качестве",
+  "version": "1.1.0",
+  "description": "FrameForge — видеоредактор для Windows: многодорожечный монтаж, слои и папки, анимация и ключевые кадры, 3D-модели, музыкальный плеер, эффекты, текст и экспорт в нужном качестве",
   "main": "src/main.js",
   "author": "FrameForge",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "test": "node tools/selftest.js",
+    "test": "node tools/selftest.js && node tools/test_math.js && node tools/test_update.js",
     "assets": "python tools/make_assets.py",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never",
+    "models": "python tools/make_models.py"
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0"
@@ -23,13 +24,30 @@
     "appId": "com.frameforge.editor",
     "productName": "FrameForge",
     "asar": false,
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
     "win": {
       "icon": "build/icon.png",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {

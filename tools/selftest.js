@@ -43,7 +43,7 @@ let media = [];
 async function render(name, clips, settings = S0, opts = {}) {
   const out = P(`${name}.${settings.format}`);
   const proj = { width: 320, height: 180, fps: 25, bg: '#000000', media, clips, tracks };
-  const { args, duration, pre, cwd } = ff.buildRender({ project: proj, settings, textImages: opts.textImages || {}, out, caps: opts.caps }, tmp);
+  const { args, duration, pre, cwd } = ff.buildRender({ project: proj, settings, textImages: opts.textImages || {}, sequences: opts.sequences, out, caps: opts.caps }, tmp);
   const job = ff.startRender({ args, duration, pre, cwd }, () => {});
   const res = await job.done;
   if (!res.ok) throw new Error(name + ': ' + res.error);
@@ -158,6 +158,31 @@ async function render(name, clips, settings = S0, opts = {}) {
   } else console.log('--   vidstab в этом ffmpeg недоступен — проверяется только запасной режим');
   const r2 = await render('stab_deshake', [{ ...shaky, stab: { on: true, strength: 60, crop: true } }], S0, { caps: { vidstab: false } });
   check('запасной режим deshake: рендер', r2.pre.length === 0 && fs.statSync(r2.out).size > 500);
+
+  // ---------- 8. готовые анимации и 3D-кадры ----------
+  console.log('\n— Готовые анимации (красный клип поверх синего фона) —');
+  const bgB = V('bg', 'blue6.mp4', 'V1', 0, 6);
+  const small = (o) => V('r', 'red6.mp4', 'V2', 0, 6, { scale: 40, ...o });
+  let fa = (await render('anim_in', [bgB, small({ animIn: { id: 'slideL', dur: 1 } })])).out;
+  check('«Въезд слева»: в начале клипа в центре виден фон', near(pixel(fa, 0.04, 160, 90), BLUE), fmt(pixel(fa, 0.04, 160, 90)));
+  check('«Въезд слева»: после въезда в центре клип', near(pixel(fa, 2.0, 160, 90), RED), fmt(pixel(fa, 2.0, 160, 90)));
+  fa = (await render('anim_out', [bgB, small({ animOut: { id: 'fade', dur: 1 } })])).out;
+  check('«Исчезновение»: до выхода клип на месте', near(pixel(fa, 3.0, 160, 90), RED), fmt(pixel(fa, 3.0, 160, 90)));
+  const fin = pixel(fa, 5.95, 160, 90);
+  check('«Исчезновение»: к концу клип почти прозрачен', fin[2] > 150 && fin[0] < 100, fmt(fin));
+  fa = (await render('anim_grow', [bgB, small({ animIn: { id: 'grow', dur: 1 } })])).out;
+  check('«Рост из точки»: в начале клип крошечный (рядом с центром — фон)', near(pixel(fa, 0.05, 190, 90), BLUE), fmt(pixel(fa, 0.05, 190, 90)));
+  check('«Рост из точки»: потом клип занимает своё место', near(pixel(fa, 2.0, 190, 90), RED), fmt(pixel(fa, 2.0, 190, 90)));
+  fa = (await render('kf_bounce', [bgB, small({ kf: { x: [{ t: 0, v: 0, e: 'bounce.out' }, { t: 4, v: 20 }] } })])).out;
+  check('ключи с плавностью «отскок»: в конце клип сдвинут вправо на 20% кадра', near(pixel(fa, 5.0, 230, 90), RED) && near(pixel(fa, 5.0, 100, 90), BLUE), fmt(pixel(fa, 5.0, 230, 90)));
+
+  console.log('\n— 3D-кадры (PNG с прозрачностью от окна программы) —');
+  const seqDir = P('seq'); fs.mkdirSync(seqDir, { recursive: true });
+  sh(['-f', 'lavfi', '-i', 'color=c=0x00ff00:s=100x80:r=25:d=1.5,format=rgba,pad=320:180:110:50:color=0x00000000', '-start_number', '0', path.join(seqDir, 'm3d_x_%05d.png')]);
+  const fm = (await render('m3d', [bgB, { ...base, id: 'x', type: 'model3d', mediaId: 'none', track: 'V2', start: 1, dur: 1.5 }], S0, { sequences: { x: { dir: seqDir, pattern: 'm3d_x_%05d.png' } } })).out;
+  check('3D-слой: до старта виден только фон', near(pixel(fm, 0.5, 160, 90), BLUE), fmt(pixel(fm, 0.5, 160, 90)));
+  check('3D-слой: во время клипа поверх фона зелёный объект, вокруг прозрачно', near(pixel(fm, 1.5, 160, 90), [0, 255, 0], 60) && near(pixel(fm, 1.5, 20, 20), BLUE), fmt(pixel(fm, 1.5, 160, 90)));
+  check('3D-слой: после конца клипа снова фон', near(pixel(fm, 3.0, 160, 90), BLUE), fmt(pixel(fm, 3.0, 160, 90)));
 
   const failed = results.filter((x) => !x).length;
   console.log(failed ? `\nПровалено проверок: ${failed} из ${results.length}` : `\nВсе проверки пройдены (${results.length}).`);

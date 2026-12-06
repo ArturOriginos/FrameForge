@@ -25,6 +25,7 @@
       <button data-cmd="redo" title="Повторить (Ctrl+Y)" class="ico"><i data-i="redo"></i></button>
     </nav>
     <div id="projTitle" title="Название проекта"></div>
+    <button id="btnUpdate" title="Проверить обновления"><i data-i="refresh"></i>Обновления<span class="dot"></span></button>
     <button data-cmd="help" title="Инструкция (F1)"><i data-i="help"></i>Справка</button>
     <button id="btnExport" class="primary" data-cmd="export" title="Сохранить готовое видео (Ctrl+E)"><i data-i="film"></i>Экспорт</button>
   </header>
@@ -34,6 +35,8 @@
       <div class="tabs">
         <button class="tab on" data-tab="media">Мои файлы</button>
         <button class="tab" data-tab="lib">Библиотека</button>
+        <button class="tab" data-tab="layers">Слои</button>
+        <button class="tab" data-tab="player">Плеер</button>
       </div>
       <div id="tab-media" class="tabpane">
         <div class="pane-tools"><button class="btn wide" data-cmd="import"><i data-i="plus"></i>Добавить файлы</button></div>
@@ -47,6 +50,32 @@
       <div id="tab-lib" class="tabpane" hidden>
         <div id="libCats" class="pills"></div>
         <div id="libGrid" class="grid"></div>
+      </div>
+      <div id="tab-layers" class="tabpane" hidden>
+        <div class="pane-tools ltools">
+          <button class="btn" data-cmd="newFolder" title="Создать папку (внутри выбранной папки, если она выбрана)"><i data-i="folderPlus"></i>Папка</button>
+          <button class="btn" data-cmd="renameSel" title="Переименовать выбранное (F2)"><i data-i="edit"></i></button>
+          <button class="btn" data-cmd="delFolder" title="Удалить выбранную папку"><i data-i="trash"></i></button>
+          <button class="btn" data-cmd="foldersToggle" title="Свернуть / развернуть все папки"><i data-i="layers"></i></button>
+        </div>
+        <div id="layerTree"></div>
+        <div id="layersEmpty" class="empty" hidden>
+          <i data-i="layers" style="width:30px;height:30px"></i>
+          <p>Здесь будут слои проекта.</p>
+          <p class="dim">Каждый клип на таймлайне — слой. Создавайте папки и перетаскивайте в них слои.</p>
+        </div>
+        <div id="layerSummary" class="lsum"></div>
+      </div>
+      <div id="tab-player" class="tabpane" hidden>
+        <div id="playerCtl"></div>
+        <div id="playerBody"></div>
+      </div>
+      <div id="miniPlayer" class="idle">
+        <button id="miniPrev" title="Предыдущий трек"><i data-i="skipBack"></i></button>
+        <button id="miniPlay" class="round" title="Играть / пауза"><i data-i="play"></i></button>
+        <button id="miniNext" title="Следующий трек"><i data-i="skipFwd"></i></button>
+        <div id="miniTitle" title="Открыть плеер">Плеер: ничего не играет</div>
+        <div class="mbar"><div id="miniBar"></div></div>
       </div>
     </aside>
 
@@ -89,6 +118,23 @@
       <div class="grp">
         <button id="btnSnap" data-cmd="snap" class="toggle on" title="Примагничивание к краям клипов и указателю (N)"><i data-i="magnet"></i>Магнит</button>
       </div>
+      <div class="grp kfgrp" title="Ключевые кадры выбранного клипа">
+        <button data-cmd="kfPrev" class="ico" title="Предыдущий ключевой кадр (Alt + ←)"><i data-i="stepBack"></i></button>
+        <button data-cmd="kfToggle" class="kfbtn" title="Ключевой кадр в точке указателя на всех свойствах клипа (K)"><i data-i="diamond"></i>Ключ</button>
+        <button data-cmd="kfNext" class="ico" title="Следующий ключевой кадр (Alt + →)"><i data-i="stepFwd"></i></button>
+      </div>
+      <div class="grp modegrp seg">
+        <button data-mode="edit" data-cmd="modeEdit" class="on" title="Обычный монтаж">Монтаж</button>
+        <button data-mode="anim" data-cmd="modeAnim" title="Редактор анимации: строка на каждое свойство, как в Roblox Studio">Анимация</button>
+      </div>
+      <div class="grp animgrp">
+        <select id="animClipSel" title="Клип, который анимируем"></select>
+        <button id="btnAuto" data-cmd="autoKey" class="toggle" title="Автоключ: любое изменение значения создаёт ключевой кадр в точке указателя"><i data-i="record"></i>Автоключ</button>
+        <button data-cmd="animCopy" title="Копировать анимацию клипа"><i data-i="copyKf"></i></button>
+        <button data-cmd="animPaste" title="Вставить анимацию в выбранный клип"><i data-i="copy"></i>Вставить</button>
+        <button data-cmd="animSave" title="Сохранить движение как пресет"><i data-i="sparkles"></i>Пресет</button>
+        <button data-cmd="animClear" title="Убрать всю анимацию клипа"><i data-i="trash"></i></button>
+      </div>
       <div class="grp right">
         <button data-cmd="zoomOut" class="ico" title="Уменьшить масштаб (−)"><i data-i="zoomOut"></i></button>
         <input type="range" id="zoomRange" min="0" max="100" value="50" title="Масштаб таймлайна (Ctrl + колесо)">
@@ -114,6 +160,11 @@
   <script src="timeline.js"></script>
   <script src="panels.js"></script>
   <script src="dialogs.js"></script>
+  <script src="model3d.js"></script>
+  <script src="anim.js"></script>
+  <script src="layers.js"></script>
+  <script src="player.js"></script>
+  <script src="update.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

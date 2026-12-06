@@ -1,6 +1,5 @@
 'use strict';
 /* ====== общие функции отрисовки (предпросмотр и экспорт текста) ====== */
-const ANIM_DUR = Shared.ANIM_DUR; // длительность «въезда» клипа, сек
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -60,15 +59,13 @@ const fadeFactor = (c, t, inf) => {
   return fi * fo;
 };
 
-/** Состояние слоя в момент t: ключевые кадры + «въезд» + переходы (та же математика, что в ffmpeg.js). */
+/** Состояние слоя в момент t: ключевые кадры + готовые анимации + переходы (та же математика, что в ffmpeg.js). */
 function clipState(c, t, inf) {
-  const tl = t - c.start, v = (p) => Shared.kfValue(c, p, tl);
-  const s = { scale: v('scale') / 100, x: v('x'), y: v('y'), rot: v('rot'), alpha: clamp(v('opacity') / 100, 0, 1) * fadeFactor(c, t, inf), dx: 0, dy: 0 };
-  if (c.anim && c.anim !== 'none') {
-    const p = clamp((t - c.start) / ANIM_DUR, 0, 1), q = (1 - p) * (1 - p);
-    if (c.anim === 'slideL') s.dx -= q; else if (c.anim === 'slideR') s.dx += q;
-    else if (c.anim === 'slideU') s.dy -= q; else if (c.anim === 'slideD') s.dy += q;
-  }
+  const tl = t - c.start, v = (p) => Shared.kfValue(c, p, tl), a = Shared.animState(c, tl);
+  const s = {
+    scale: (v('scale') / 100) * a.sc, x: v('x'), y: v('y'), rot: v('rot') + a.rot, alpha: clamp(v('opacity') / 100, 0, 1) * a.al * fadeFactor(c, t, inf),
+    dx: a.dx, dy: a.dy, z: v('z'), rotX: v('rotX'), rotY: v('rotY'),
+  };
   const tin = inf && inf.tin, tout = inf && inf.tout;
   if (tin) {
     const p = clamp((t - tin.t0) / tin.d, 0, 1), q = Shared.easeOut(p);
@@ -137,7 +134,7 @@ function drawLayer(g, src, sw, sh, c, st, W, H) {
   return { cx, cy, dw, dh };
 }
 
-const isOff = (c) => { const t = trackOf(c.track); return !t || t.off; };
+const isOff = (c) => { const t = trackOf(c.track); return !t || t.off || clipHidden(c); };
 /** Клипы, видимые в момент t (с учётом «продления» на стыках с переходами). */
 const activeAt = (t, info = layoutNow()) => S.proj.clips.filter((c) => {
   if (isOff(c)) return false;
@@ -199,6 +196,11 @@ const Pre = {
       const m = c.mediaId && getMedia(c.mediaId);
       if (c.type === 'video' && m && !this.vids.has(c.id)) this.vids.set(c.id, this.mkMedia(document.createElement('video'), m));
       if (c.type === 'audio' && m && !this.auds.has(c.id)) this.auds.set(c.id, this.mkMedia(new Audio(), m));
+      if (c.type === 'model3d' && m) {
+        M3D.get(m.path, () => { if (!S.playing) this.draw(); });
+        const err = M3D.errorOf(m.path);
+        if (err && !this.warned.has(m.path)) { this.warned.add(m.path); toast(`3D-модель «${m.name}»: ${err.message}`, 'err', 8000); }
+      }
       if (c.type === 'image' && m && !this.imgs.has(m.path)) {
         const im = new Image();
         im.onload = () => this.draw();
@@ -220,9 +222,20 @@ const Pre = {
     g.fillStyle = S.proj.bg; g.fillRect(0, 0, W, H);
     const vt = S.proj.tracks.filter((x) => x.kind === 'video').map((x) => x.id).reverse();
     const act = activeAt(t, info).filter(isVisual).sort((a, b) => vt.indexOf(a.track) - vt.indexOf(b.track) || a.start - b.start);
-    let sel = null;
+    let sel = null, sel3 = null;
     for (const c of act) {
       let src, sw, sh;
+      if (c.type === 'model3d') { // 3D-модель рисуется в общий WebGL-холст и накладывается как слой
+        const m = getMedia(c.mediaId), model = m && M3D.get(m.path, () => { if (!S.playing) this.draw(); });
+        if (!model) continue;
+        const st3 = clipState(c, t, info.get(c.id)), gl3 = M3D.previewGl(W, H);
+        let geom = null;
+        try { geom = gl3.render(model, M3D.paramsFor(model, c, st3, t - c.start)); } catch (e) { if (!this.warned.has('gl')) { this.warned.add('gl'); toast(e.message, 'err', 8000); } }
+        if (!geom) continue;
+        g.save(); g.globalAlpha = st3.alpha; g.filter = 'none'; g.drawImage(gl3.canvas, 0, 0, W, H); g.restore();
+        if (c.id === S.sel) sel3 = geom;
+        continue;
+      }
       if (c.type === 'video') {
         const v = this.vids.get(c.id);
         if (!v || v.readyState < 2 || !v.videoWidth) continue;
@@ -235,6 +248,10 @@ const Pre = {
       const st = clipState(c, t, info.get(c.id));
       const geom = drawLayer(g, src, sw, sh, c, st, W, H);
       if (c.id === S.sel && c.type !== 'text') sel = { geom, st };
+    }
+    if (sel3 && !S.playing) {
+      g.save(); g.strokeStyle = '#7b95ff'; g.lineWidth = Math.max(2, W / 640); g.setLineDash([8, 6]);
+      g.beginPath(); g.arc(sel3.cx, sel3.cy, Math.max(8, sel3.r), 0, Math.PI * 2); g.stroke(); g.restore();
     }
     for (const fl of Shared.flashes(info)) { // белая вспышка поверх кадра
       if (t < fl.t0 || t > fl.t0 + fl.d) continue;
@@ -252,18 +269,30 @@ const Pre = {
     $('#stageEmpty').hidden = S.proj.clips.length > 0;
   },
 
-  bindDrag() { // перетаскивание выбранного клипа прямо в предпросмотре
+  bindDrag() { // перетаскивание выбранного клипа прямо в предпросмотре (Alt — вращение 3D-модели)
     this.cv.addEventListener('mousedown', (ev) => {
       const c = getClip(S.sel);
       if (!c || !isVisual(c) || S.playing || !activeAt(S.t).includes(c)) return;
-      const tl = clamp(S.t - c.start, 0, c.dur);
-      const ox = Shared.kfValue(c, 'x', tl), oy = Shared.kfValue(c, 'y', tl), sx = ev.clientX, sy = ev.clientY, r = this.cv.getBoundingClientRect();
-      const put = (p, v) => { v = round(clamp(v, -150, 150), 1); if (Shared.kfList(c, p)) Shared.kfSet(c, p, tl, v); else c[p] = v; };
+      if (ev.button === 2 && c.type !== 'model3d') return;
+      const tl = clamp(S.t - c.start, 0, c.dur), rotate = c.type === 'model3d' && (ev.altKey || ev.button === 2);
+      const o = {};
+      for (const p of rotate ? ['rotX', 'rotY'] : ['x', 'y']) o[p] = Shared.kfValue(c, p, tl);
+      const sx = ev.clientX, sy = ev.clientY, r = this.cv.getBoundingClientRect();
       let moved = false;
-      const mv = (e) => { put('x', ox + ((e.clientX - sx) / r.width) * 100); put('y', oy + ((e.clientY - sy) / r.height) * 100); moved = true; this.draw(); };
+      const mv = (e) => {
+        if (rotate) {
+          setPropValue(c, 'rotY', round(o.rotY + (e.clientX - sx) * 0.6, 1));
+          setPropValue(c, 'rotX', round(o.rotX + (e.clientY - sy) * 0.6, 1));
+        } else {
+          setPropValue(c, 'x', round(clamp(o.x + ((e.clientX - sx) / r.width) * 100, -150, 150), 1));
+          setPropValue(c, 'y', round(clamp(o.y + ((e.clientY - sy) / r.height) * 100, -150, 150), 1));
+        }
+        moved = true; this.draw();
+      };
       const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (moved) commit(); };
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
     });
+    this.cv.addEventListener('contextmenu', (e) => e.preventDefault());
   },
 
   /* --- воспроизведение --- */
@@ -297,9 +326,11 @@ const Pre = {
     }
   },
   toggle() { if (S.playing) this.pause(); else this.play(); },
+  stopAt: null,
   play() {
     const end = projEnd();
     if (!end) return;
+    if (typeof Player !== 'undefined' && Player.pauseOnPlay()) Player.pause();
     if (S.t >= end - 0.02) S.t = 0;
     S.playing = true;
     this.last = performance.now();
@@ -308,7 +339,7 @@ const Pre = {
     updateTransportUI();
   },
   pause() {
-    S.playing = false;
+    S.playing = false; this.stopAt = null;
     cancelAnimationFrame(this.raf);
     this.syncPlayback(false);
     for (const map of [this.vids, this.auds]) for (const e of map.values()) if (!e.paused) e.pause();
@@ -320,7 +351,7 @@ const Pre = {
     S.t += Math.min(0.1, (ts - this.last) / 1000);
     this.last = ts;
     const end = projEnd();
-    if (S.t >= end) { S.t = end; this.pause(); updateTimeUI(); return; }
+    if (S.t >= end || (this.stopAt != null && S.t >= this.stopAt)) { if (S.t >= end) S.t = end; this.pause(); updateTimeUI(); return; }
     this.syncPlayback(true);
     this.draw();
     updateTimeUI();

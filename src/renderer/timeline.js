@@ -1,5 +1,5 @@
 'use strict';
-const HEAD = 112;
+const HEAD = 168;
 const zoomToSlider = (z) => (Math.log(z / 6) / Math.log(500 / 6)) * 100;
 const sliderToZoom = (v) => 6 * Math.pow(500 / 6, v / 100);
 
@@ -16,11 +16,14 @@ function pickTrack(kind, start, dur, high) {
 
 function addMediaClip(media, { track, start, high, props } = {}) {
   const kind = media.kind === 'audio' ? 'audio' : 'video';
-  const dur = (props && props.dur) || (media.kind === 'image' ? 5 : media.dur);
+  const e3 = media.kind === 'model' && M3D.cache.get(media.path);
+  const an = e3 && e3.model && e3.model.anims[0];
+  const dur = (props && props.dur) || (media.kind === 'image' ? 5 : media.kind === 'model' ? (an && an.dur > 0.5 ? clamp(Math.ceil(an.dur), 2, 20) : media.dur) : media.dur);
   start = start ?? S.t;
   const tr = track && trackOf(track) && trackOf(track).kind === kind && isFree(track, start, dur) ? { track, start } : pickTrack(kind, start, dur, high);
-  const c = baseClip({ type: media.kind, mediaId: media.id, name: (props && props.name) || media.name, dur, track: tr.track, start: tr.start });
+  const c = baseClip({ type: media.kind === 'model' ? 'model3d' : media.kind, mediaId: media.id, name: (props && props.name) || media.name, dur, track: tr.track, start: tr.start });
   if (props && props.scale) c.scale = props.scale;
+  if (c.type === 'model3d') fixClip(c);
   S.proj.clips.push(c);
   S.sel = c.id;
   commit();
@@ -61,6 +64,8 @@ function renderTimeline() {
   ruler.append(el('div', { class: 'corner' }), rb);
 
   rows.innerHTML = '';
+  $('#timeline').classList.toggle('mode-anim', S.mode === 'anim');
+  if (S.mode === 'anim') { renderAnimRows(rows, W); updatePlayhead(); return; }
   for (const tr of S.proj.tracks) {
     const lane = el('div', { class: 'lane', style: { width: W + 'px' }, 'data-track': tr.id });
     bindLane(lane, tr);
@@ -81,7 +86,7 @@ function renderTimeline() {
 function transitionMarks(trackId) {
   const clips = S.proj.clips, info = Shared.layout(clips.filter((c) => !isOff(c))), out = [];
   for (const B of clips) {
-    if (B.track !== trackId || !isVisual(B)) continue;
+    if (B.track !== trackId || !canTrans(B)) continue;
     const A = Shared.adjacentPrev(clips, B);
     if (!A) continue;
     const tin = info.get(B.id) && info.get(B.id).tin;
@@ -105,7 +110,7 @@ function transitionMarks(trackId) {
 /** Ставит переход на стык: выбранного клипа с соседом, либо ближайший к точке atTime / указателю. */
 function applyTransition(type, dur = 1, atTime) {
   const clips = S.proj.clips;
-  const cuts = clips.filter((b) => isVisual(b) && Shared.adjacentPrev(clips, b));
+  const cuts = clips.filter((b) => canTrans(b) && Shared.adjacentPrev(clips, b));
   let B = null;
   const nearestTo = (t) => {
     let best = Infinity, r = null;
@@ -115,7 +120,7 @@ function applyTransition(type, dur = 1, atTime) {
   if (atTime != null) B = nearestTo(atTime);
   else {
     const c = getClip(S.sel);
-    if (c && isVisual(c)) B = Shared.adjacentPrev(clips, c) ? c : Shared.adjacentNext(clips, c);
+    if (c && canTrans(c)) B = Shared.adjacentPrev(clips, c) ? c : Shared.adjacentNext(clips, c);
     if (!B && !c) B = nearestTo(S.t);
   }
   if (!B) { toast('Для перехода нужны два клипа вплотную друг к другу на одной дорожке. Выберите один из них и повторите.', 'info', 6500); return; }
@@ -126,13 +131,15 @@ function applyTransition(type, dur = 1, atTime) {
 }
 
 function clipLabel(c) {
-  const base = c.type === 'text' ? (c.text.text || '').split('\n')[0] || 'Текст' : c.name;
+  const base = c.type === 'text' && !c.userName ? (c.text.text || '').split('\n')[0] || 'Текст' : c.name;
   return base + (c.speed !== 1 ? `  ${round(c.speed, 2)}×` : '') + (c.chroma && c.chroma.on ? '  · хромакей' : '') + (c.stab && c.stab.on ? '  · стаб.' : '');
 }
 
 function clipEl(c) {
   const m = c.mediaId ? getMedia(c.mediaId) : null;
-  const e = el('div', { class: `clip t-${c.type}${c.id === S.sel ? ' sel' : ''}`, 'data-id': c.id, title: clipLabel(c) });
+  const fcol = c.folder && getFolder(c.folder) ? getFolder(c.folder).color : null;
+  const e = el('div', { class: `clip t-${c.type}${c.id === S.sel ? ' sel' : ''}${clipHidden(c) ? ' hid' : ''}${inSelFolder(c) ? ' infolder' : ''}${fcol ? ' infold' : ''}`, 'data-id': c.id, title: clipLabel(c) + (fcol ? '\nПапка: ' + getFolder(c.folder).name : '') });
+  if (fcol) e.style.setProperty('--fc', fcol);
   e.style.left = c.start * S.zoom + 'px';
   e.style.width = Math.max(4, c.dur * S.zoom) + 'px';
   if (m && m.thumb && c.type !== 'audio') e.append(el('div', { class: 'thumbs', style: { backgroundImage: `url(${m.thumb})` } }));
@@ -143,18 +150,24 @@ function clipEl(c) {
   }
   if (c.fadeIn > 0) e.append(el('div', { class: 'fade fi', style: { width: Math.min(c.fadeIn * S.zoom, c.dur * S.zoom) + 'px' } }));
   if (c.fadeOut > 0) e.append(el('div', { class: 'fade fo', style: { width: Math.min(c.fadeOut * S.zoom, c.dur * S.zoom) + 'px' } }));
-  const kt = new Set();
-  for (const p of Object.keys(c.kf || {})) for (const k of c.kf[p]) kt.add(k.t);
-  for (const t of kt) {
-    if (t < -0.001 || t > c.dur + 0.001) continue;
-    e.append(el('div', { class: 'kfm', title: 'Ключевой кадр — клик, чтобы перейти', style: { left: t * S.zoom + 'px', pointerEvents: t * S.zoom < 9 || (c.dur - t) * S.zoom < 9 ? 'none' : 'auto' },
-      onmousedown: (ev) => { ev.stopPropagation(); S.sel = c.id; Pre.seek(c.start + t); renderTimeline(); renderInspector(); } }));
-  }
+  clipKeyMarks(c, e);
   e.append(el('div', { class: 'lbl' }, clipLabel(c)), el('div', { class: 'handle l' }), el('div', { class: 'handle r' }));
   e.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0) return;
     ev.stopPropagation();
     startDrag(ev, c.id, ev.target.classList.contains('handle') ? (ev.target.classList.contains('l') ? 'trimL' : 'trimR') : 'move');
+  });
+  // готовую анимацию из библиотеки можно бросить прямо на клип
+  e.addEventListener('dragover', (ev) => { if (!ev.dataTransfer.types.includes('Files')) { ev.preventDefault(); e.classList.add('dropanim'); } });
+  e.addEventListener('dragleave', () => e.classList.remove('dropanim'));
+  e.addEventListener('drop', (ev) => {
+    e.classList.remove('dropanim');
+    let d; try { d = JSON.parse(ev.dataTransfer.getData('text/plain')); } catch (er) { return; }
+    if (!d || d.t !== 'anim') return;
+    ev.preventDefault(); ev.stopPropagation();
+    S.sel = c.id; S.selFolder = null; renderInspector();
+    if (d.id !== 'none' && d.kind === 'mine') return;
+    applyPreset(d.kind, d.id);
   });
   return e;
 }
@@ -183,6 +196,7 @@ function refreshInspectorSoon() {
 }
 function updateTimeUI() {
   if (!S.playing && selHasKf()) refreshInspectorSoon();
+  updateAnimToolbar(); updateAnimValues();
   $('#tcNow').textContent = tc(S.t);
   $('#tcEnd').textContent = '/ ' + tc(projEnd());
   updatePlayhead();
@@ -213,7 +227,7 @@ function startDrag(ev, id, mode) {
   ev.preventDefault();
   const c = getClip(id);
   if (!c) return;
-  S.sel = id;
+  S.sel = id; S.selFolder = null; S.kfSel = null; renderLayers(); updateAnimToolbar();
   $$('.clip.sel').forEach((n) => n.classList.remove('sel'));
   const node = ev.currentTarget;
   node.classList.add('sel');
@@ -301,7 +315,7 @@ function timeAtX(clientX) {
 function bindLane(lane, tr) {
   lane.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0) return;
-    S.sel = null; renderTimeline(); renderInspector();
+    S.sel = null; S.selFolder = null; renderTimeline(); renderInspector(); renderLayers(); updateAnimToolbar();
     scrub(ev);
   });
   lane.addEventListener('dragover', (ev) => { ev.preventDefault(); lane.classList.add('drop'); });
@@ -350,7 +364,7 @@ function splitAt(t) {
   if (!targets.length) { toast('Поставьте красный указатель внутрь клипа и нажмите «Разрезать» (S).', 'info'); return; }
   for (const c of targets) {
     const d = t - c.start, b = JSON.parse(JSON.stringify(c));
-    b.id = uid(); b.start = t; b.dur = c.dur - d; b.fadeIn = 0; b.trans = null;
+    b.id = uid(); b.start = t; b.dur = c.dur - d; b.fadeIn = 0; b.trans = null; b.animIn = null; c.animOut = null;
     b.kf = Shared.kfSplit(c, d);
     if (hasMediaSrc(c)) b.in = c.in + d * c.speed;
     c.dur = d; c.fadeOut = 0;
@@ -364,6 +378,7 @@ function deleteSel(ripple) {
   const c = getClip(S.sel);
   if (!c) { toast('Сначала выберите клип на таймлайне.', 'info'); return; }
   S.proj.clips = S.proj.clips.filter((x) => x.id !== c.id);
+  S.kfSel = null;
   if (ripple) for (const o of S.proj.clips) if (o.track === c.track && o.start >= clipEnd(c) - 1e-4) o.start = Math.max(0, o.start - c.dur);
   S.sel = null;
   commit();

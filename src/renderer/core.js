@@ -76,6 +76,20 @@ const ICONS = {
   diamondFill: '<path d="M12 3l9 9-9 9-9-9z" fill="currentColor"/>',
   stopwatch: '<circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><line x1="9" y1="2" x2="15" y2="2"/>',
   blend: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
+  folderPlus: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>',
+  chevR: '<polyline points="9 18 15 12 9 6"/>',
+  chevD: '<polyline points="6 9 12 15 18 9"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  cube: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+  repeat: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+  record: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
+  copyKf: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   pipette: '<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>',
 };
 const iconSvg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -88,7 +102,7 @@ const DEFAULT_TEXT = { text: 'Ваш текст', font: 'Segoe UI', size: 9, bol
 
 function newProject() {
   return {
-    name: 'Новый проект', width: 1920, height: 1080, fps: 30, bg: '#000000', media: [], clips: [],
+    name: 'Новый проект', width: 1920, height: 1080, fps: 30, bg: '#000000', media: [], clips: [], folders: [],
     tracks: [
       { id: 'V3', kind: 'video', off: false }, { id: 'V2', kind: 'video', off: false }, { id: 'V1', kind: 'video', off: false },
       { id: 'A1', kind: 'audio', off: false }, { id: 'A2', kind: 'audio', off: false },
@@ -96,7 +110,7 @@ function newProject() {
   };
 }
 
-const S = { proj: newProject(), file: null, dirty: false, sel: null, t: 0, playing: false, zoom: 90, snap: true, caps: {}, assets: { categories: [] }, libCat: 'text', open: {} };
+const S = { proj: newProject(), file: null, dirty: false, sel: null, t: 0, playing: false, zoom: 90, snap: true, caps: {}, assets: { categories: [] }, libCat: 'text', open: {}, mode: 'edit', autoKey: false, kfSel: null, selFolder: null, animTab: 'in' };
 
 const clipEnd = (c) => c.start + c.dur;
 const getMedia = (id) => S.proj.media.find((m) => m.id === id);
@@ -104,19 +118,37 @@ const getClip = (id) => S.proj.clips.find((c) => c.id === id);
 const trackOf = (id) => S.proj.tracks.find((t) => t.id === id);
 const projEnd = () => S.proj.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
 const isVisual = (c) => c && c.type !== 'audio';
+const canTrans = (c) => isVisual(c) && c.type !== 'model3d';
+
+/* папки со слоями */
+const getFolder = (id) => S.proj.folders.find((f) => f.id === id);
+/** Папка (или любая из её родительских) скрыта глазком. */
+function folderHidden(id) {
+  for (let g = 0, f = getFolder(id); f && g < 50; f = getFolder(f.parent), g++) if (f.off) return true;
+  return false;
+}
+const clipHidden = (c) => !!c.hidden || (!!c.folder && folderHidden(c.folder));
 const hasMediaSrc = (c) => c.type === 'video' || c.type === 'audio';
 
 function baseClip(over) {
   return Object.assign({
     id: uid(), type: 'video', mediaId: null, name: '', track: 'V1', start: 0, dur: 5, in: 0, speed: 1, volume: 100, mute: false,
-    fadeIn: 0, fadeOut: 0, opacity: 100, scale: 100, x: 0, y: 0, rot: 0, flipH: false, flipV: false, anim: 'none', fx: defaultFx(),
+    fadeIn: 0, fadeOut: 0, opacity: 100, scale: 100, x: 0, y: 0, rot: 0, z: 0, rotX: 0, rotY: 0, flipH: false, flipV: false, anim: 'none', animIn: null, animOut: null, animLoop: null, fx: defaultFx(),
+    folder: null, hidden: false,
     kf: {}, kfEase: 'smooth', trans: null, chroma: defaultChroma(), stab: defaultStab(),
   }, over);
 }
+const defaultModel = () => ({ anim: undefined, animSpeed: 1, loop: true, spin: 0, fov: 30, light: 100 });
 const defaultChroma = () => ({ on: false, color: '#00b140', sim: 40, soft: 10, spill: 0 });
 const defaultStab = () => ({ on: false, strength: 50, crop: true });
 /** Дополняет клипы из старых проектов новыми полями. */
 function fixClip(c) {
+  Shared.migrateClip(c);
+  for (const k of ['z', 'rotX', 'rotY']) if (c[k] === undefined) c[k] = 0;
+  if (c.folder === undefined) c.folder = null;
+  c.hidden = !!c.hidden;
+  for (const k of ['animIn', 'animOut', 'animLoop']) if (c[k] === undefined) c[k] = null;
+  if (c.type === 'model3d') c.model = { ...defaultModel(), ...(c.model || {}) };
   c.fx = { ...defaultFx(), ...(c.fx || {}) };
   c.kf = c.kf || {}; c.kfEase = c.kfEase || 'smooth';
   if (c.trans === undefined) c.trans = null;
@@ -129,7 +161,7 @@ function fixClip(c) {
 const H = { stack: [], i: -1 };
 function snap() {
   const p = S.proj;
-  return JSON.stringify({ name: p.name, width: p.width, height: p.height, fps: p.fps, bg: p.bg, tracks: p.tracks, clips: p.clips });
+  return JSON.stringify({ name: p.name, width: p.width, height: p.height, fps: p.fps, bg: p.bg, tracks: p.tracks, clips: p.clips, folders: p.folders });
 }
 function histReset() { H.stack = [snap()]; H.i = 0; }
 function setDirty(v) {
@@ -169,6 +201,8 @@ function refreshAll() {
   Pre.sync();
   renderTimeline();
   renderInspector();
+  renderLayers();
+  updateAnimToolbar();
   renderTopbar();
   Pre.draw();
   updateTimeUI();
@@ -208,3 +242,38 @@ const confirmBox = (title, text, okText = 'Да', cls = 'accent') => new Promise
   modal({ title, body: el('p', { style: { margin: 0 } }, text), buttons: [
     { text: 'Отмена', onClick: () => res(false) }, { text: okText, cls, onClick: () => res(true) }] });
 });
+
+/** Контекстное меню. Пункты: {label, onClick, checked, disabled, danger} | {sep:true} | {head:'Заголовок'} | {row:[{label,onClick,checked,title}]} */
+function ctxMenu(x, y, items) {
+  $$('.ctx').forEach((n) => n.remove());
+  const m = el('div', { class: 'ctx', role: 'menu' });
+  const close = () => { m.remove(); document.removeEventListener('mousedown', away, true); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', close); };
+  const away = (e) => { if (!m.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  for (const it of items.filter(Boolean)) {
+    if (it.sep) m.append(el('div', { class: 'ctx-sep' }));
+    else if (it.head) m.append(el('div', { class: 'ctx-head' }, it.head));
+    else if (it.row) m.append(el('div', { class: 'ctx-row' }, it.lead ? el('span', { class: 'ctx-lead' }, it.lead) : null, it.row.map((b) => el('button', { class: b.checked ? 'on' : '', title: b.title || '', onclick: () => { close(); b.onClick(); } }, b.label))));
+    else m.append(el('button', { class: 'ctx-item' + (it.danger ? ' danger' : '') + (it.checked ? ' on' : ''), disabled: it.disabled, onclick: () => { close(); it.onClick && it.onClick(); } }, el('span', { class: 'ck' }, it.checked ? '✓' : ''), it.label));
+  }
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+  setTimeout(() => { document.addEventListener('mousedown', away, true); document.addEventListener('keydown', key, true); window.addEventListener('blur', close); }, 0);
+  return { close };
+}
+
+/** Окно с одной строкой ввода. Возвращает введённый текст или null. */
+function promptBox(title, label, value = '', okText = 'Готово') {
+  return new Promise((res) => {
+    const inp = el('input', { type: 'text', value, maxlength: 80, style: { width: '100%' } });
+    const done = (v) => { api.close(); res(v); };
+    const api = modal({
+      title, body: [el('label', { class: 'dim' }, label), inp],
+      buttons: [{ text: 'Отмена', onClick: () => { res(null); } }, { text: okText, cls: 'accent', onClick: () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } res(v); } }],
+    });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = inp.value.trim(); if (v) done(v); } });
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
+}

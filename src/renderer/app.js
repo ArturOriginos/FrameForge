@@ -4,8 +4,10 @@ function loadProject(p, file) {
   if (S.playing) Pre.pause();
   S.proj = Object.assign(newProject(), p);
   S.proj.clips.forEach(fixClip);
+  if (!Array.isArray(S.proj.folders)) S.proj.folders = [];
+  fixFolders();
   S.file = file || null;
-  S.sel = null; S.t = 0;
+  S.sel = null; S.selFolder = null; S.kfSel = null; S.t = 0;
   Pre.resize();
   histReset();
   setDirty(false);
@@ -49,6 +51,12 @@ const CMD = {
   snap: () => { S.snap = !S.snap; $('#btnSnap').classList.toggle('on', S.snap); },
   play: () => Pre.toggle(), toStart: () => Pre.seek(0), toEnd: () => Pre.seek(projEnd()),
   stepBack: () => stepFrame(-1), stepFwd: () => stepFrame(1),
+  kfToggle: kfToggleHere, kfPrev: () => kfNav(-1), kfNext: () => kfNav(1), autoKey: () => { S.autoKey = !S.autoKey; updateAnimToolbar(); if (S.mode === 'anim') renderTimeline(); toast(S.autoKey ? 'Автоключ включён: изменения значений создают ключи.' : 'Автоключ выключен.', 'info', 2200); },
+  modeEdit: () => setMode('edit'), modeAnim: () => setMode('anim'), animCopy: copyAnim, animPaste: pasteAnim, animClear: clearAnim, animSave: savePreset,
+  newFolder: () => newFolder(S.selFolder && getFolder(S.selFolder) ? S.selFolder : null), renameSel: renameSelection,
+  delFolder: () => { if (S.selFolder && getFolder(S.selFolder)) deleteFolder(S.selFolder); else toast('Сначала выберите папку в списке слоёв.', 'info'); },
+  foldersToggle: toggleOpenAll,
+  trans: () => applyTransition('fade', 1),
   zoomIn: () => setZoom(S.zoom * 1.35), zoomOut: () => setZoom(S.zoom / 1.35),
   zoomFit: () => { const w = $('#tlScroll').clientWidth - HEAD - 40; setZoom(clamp(w / Math.max(10, projEnd()), 6, 500)); $('#tlScroll').scrollLeft = 0; },
 };
@@ -59,9 +67,11 @@ function bindUI() {
   // вкладки слева
   $$('.tab').forEach((t) => t.addEventListener('click', () => {
     $$('.tab').forEach((x) => x.classList.toggle('on', x === t));
-    $('#tab-media').hidden = t.dataset.tab !== 'media';
-    $('#tab-lib').hidden = t.dataset.tab !== 'lib';
+    for (const id of ['media', 'lib', 'layers', 'player']) $('#tab-' + id).hidden = t.dataset.tab !== id;
+    if (t.dataset.tab === 'layers') renderLayers();
   }));
+  $('#animClipSel').addEventListener('change', (e) => { if (e.target.value) selectClip(e.target.value); });
+  bindLayersUI();
   // линейка, масштаб, громкость
   $('#tlRuler').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('.corner')) scrub(e); });
   $('#zoomRange').addEventListener('input', (e) => setZoom(sliderToZoom(+e.target.value)));
@@ -99,8 +109,11 @@ function bindUI() {
     if (typing || $('#modalRoot').children.length) return;
     const k = e.key;
     if (tag === 'input' && e.target.type === 'range' && k.startsWith('Arrow')) return;
+    if (e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); kfNav(k === 'ArrowLeft' ? -1 : 1); return; }
+    if (k === 'F2') { e.preventDefault(); renameSelection(); return; }
+    if (k === 'k' || k === 'K' || k === 'л' || k === 'Л') { e.preventDefault(); kfToggleHere(); return; }
     const keyMap = { ' ': 'play', s: 'split', S: 'split', n: 'snap', N: 'snap', Home: 'toStart', End: 'toEnd', '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', F1: 'help' };
-    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); CMD[e.shiftKey ? 'ripple' : 'del'](); }
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (kfDeleteSel() || deleteLayerSelection()) return; CMD[e.shiftKey ? 'ripple' : 'del'](); }
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const dir = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) Pre.seek(S.t + dir); else stepFrame(dir); }
     else if (keyMap[k]) { e.preventDefault(); CMD[keyMap[k]](); }
     if (k === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
@@ -127,5 +140,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   renderMedia();
   histReset();
   refreshAll();
+  Player.init();
+  Upd.init();
   tryRestore();
 });

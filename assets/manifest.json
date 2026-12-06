@@ -430,6 +430,60 @@
    ]
   },
   {
+   "id": "model",
+   "name": "3D-модели",
+   "items": [
+    {
+     "kind": "model",
+     "name": "Куб",
+     "file": "models/cube.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Сфера",
+     "file": "models/sphere.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Тор",
+     "file": "models/torus.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Конус",
+     "file": "models/cone.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Цилиндр",
+     "file": "models/cylinder.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Звезда",
+     "file": "models/star.glb",
+     "dur": 5
+    },
+    {
+     "kind": "model",
+     "name": "Куб (анимация)",
+     "file": "models/cube_spin.glb",
+     "dur": 4
+    },
+    {
+     "kind": "model",
+     "name": "Змейка (кости)",
+     "file": "models/snake.glb",
+     "dur": 6
+    }
+   ]
+  },
+  {
    "id": "sound",
    "name": "Звуки",
    "items": [

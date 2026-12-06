@@ -9,6 +9,7 @@ async function importPaths(paths) {
     const r = await window.ff.probe(p);
     if (!r.ok) { toast(r.error, 'err', 7000); continue; }
     const m = { id: uid(), ...r.media };
+    if (m.kind === 'model' && !(await prepareModel(m))) continue;
     const firstVideo = m.kind === 'video' && !S.proj.clips.length && !S.proj.media.some((x) => x.kind === 'video');
     S.proj.media.push(m);
     added.push(m);
@@ -24,12 +25,26 @@ async function importPaths(paths) {
   return added;
 }
 
+/** Загружает 3D-модель, снимает миниатюру и запоминает сведения (число треугольников, анимации). */
+async function prepareModel(m) {
+  try {
+    const model = await M3D.load(m.path);
+    m.thumb = M3D.thumb(model);
+    m.tris = model.info.tris; m.modelAnims = model.info.anims.length;
+    return true;
+  } catch (e) {
+    toast(`Не удалось открыть 3D-модель «${m.name}»: ${e.message}`, 'err', 9000);
+    return false;
+  }
+}
+
 async function ensureMedia(path) {
   let m = S.proj.media.find((x) => x.path === path);
   if (m) return m;
   const r = await window.ff.probe(path);
   if (!r.ok) { toast(r.error, 'err'); return null; }
   m = { id: uid(), asset: true, ...r.media };
+  if (m.kind === 'model' && !(await prepareModel(m))) return null;
   S.proj.media.push(m);
   renderMedia();
   return m;
@@ -50,10 +65,10 @@ function removeMedia(m) {
 function dragData(obj) { return (e) => { e.dataTransfer.setData('text/plain', JSON.stringify(obj)); e.dataTransfer.effectAllowed = 'copy'; }; }
 
 function mediaThumb(m) {
-  const t = el('div', { class: 'thumb' + (m.kind === 'image' ? ' checker' : '') });
+  const t = el('div', { class: 'thumb' + (m.kind === 'image' ? ' checker' : '') + (m.kind === 'model' ? ' m3' : '') });
   if (m.thumb) t.style.backgroundImage = `url(${m.thumb})`;
   if (m.kind === 'image') t.style.backgroundSize = 'contain';
-  if (!m.thumb) t.append(icon(m.kind === 'audio' ? 'music' : 'film'));
+  if (!m.thumb) t.append(icon(m.kind === 'audio' ? 'music' : m.kind === 'model' ? 'cube' : 'film'));
   return t;
 }
 
@@ -65,7 +80,7 @@ function renderMedia() {
   for (const m of list) {
     const card = el('div', { class: 'card', draggable: 'true', title: m.name + '\nДвойной клик — добавить на таймлайн', ondragstart: dragData({ t: 'media', id: m.id }), ondblclick: () => addMediaClip(m) },
       mediaThumb(m),
-      el('span', { class: 'badge' }, m.kind === 'image' ? 'фото' : fmtDur(m.dur)),
+      el('span', { class: 'badge' }, m.kind === 'image' ? 'фото' : m.kind === 'model' ? '3D' : fmtDur(m.dur)),
       el('div', { class: 'act' },
         el('button', { class: 'mini', title: 'Добавить на таймлайн', onclick: (e) => { e.stopPropagation(); addMediaClip(m); } }, icon('plus')),
         el('button', { class: 'mini', title: 'Убрать из проекта', onclick: (e) => { e.stopPropagation(); removeMedia(m); } }, icon('x'))),
@@ -80,6 +95,12 @@ function renderLibrary() {
   const cats = S.assets.categories, pills = $('#libCats'), grid = $('#libGrid');
   pills.innerHTML = ''; grid.innerHTML = '';
   for (const c of cats) pills.append(el('button', { class: 'pill' + (c.id === S.libCat ? ' on' : ''), onclick: () => { S.libCat = c.id; renderLibrary(); } }, c.name));
+  pills.append(el('button', { class: 'pill' + (S.libCat === 'anim' ? ' on' : ''), onclick: () => { S.libCat = 'anim'; renderLibrary(); } }, 'Анимации'));
+  grid.classList.toggle('grid', S.libCat !== 'anim');
+  if (S.libCat === 'anim') {
+    grid.append(el('div', { class: 'hint', style: { marginBottom: '8px' } }, curClip() ? 'Выберите анимацию — она применится к выделенному клипу. Можно перетащить плитку на любой клип.' : 'Сначала выберите клип на таймлайне (или перетащите плитку прямо на клип).'), animGallery());
+    return;
+  }
   const cat = cats.find((c) => c.id === S.libCat) || cats[0];
   if (!cat) { grid.append(el('div', { class: 'empty' }, 'Библиотека пуста.')); return; }
   cat.items.forEach((it, i) => {
@@ -106,6 +127,10 @@ function renderLibrary() {
       thumb = el('div', { class: 'thumb trthumb', style: { background: bg } }, el('span', {}, arrow));
     } else if (it.kind === 'image') {
       thumb = el('div', { class: 'thumb checker' }, el('img', { src: fileURL(it.path), alt: it.name, draggable: 'false' }));
+    } else if (it.kind === 'model') {
+      thumb = el('div', { class: 'thumb m3' }, icon('cube'));
+      const known = S.proj.media.find((x) => x.path === it.path);
+      if (known && known.thumb) thumb.style.backgroundImage = `url(${known.thumb})`;
     } else {
       thumb = el('div', { class: 'thumb' }, icon('music'));
     }
@@ -144,7 +169,7 @@ function ctlKfSlider(label, prop, { min, max, step = 1, def }) {
   const v0 = Shared.kfValue(c, prop, tl);
   const rng = el('input', { type: 'range', min, max, step, value: v0 });
   const num = el('input', { type: 'number', min, max, step, value: round(v0, 1) });
-  const setVal = (v) => { const cc = cur(), t2 = clamp(S.t - cc.start, 0, cc.dur); if (Shared.kfList(cc, prop)) Shared.kfSet(cc, prop, t2, v); else cc[prop] = v; };
+  const setVal = (v) => setPropValue(cur(), prop, v);
   rng.addEventListener('input', () => { num.value = round(rng.value, 1); setVal(+rng.value); live(); });
   rng.addEventListener('change', () => commit());
   num.addEventListener('change', () => { const v = clamp(parseFloat(num.value) || 0, min, max); num.value = v; rng.value = v; setVal(v); live(); commit(); });
@@ -153,7 +178,7 @@ function ctlKfSlider(label, prop, { min, max, step = 1, def }) {
     title: animated ? 'Выключить анимацию (останется значение в текущей точке)' : 'Включить анимацию: создать ключевой кадр в текущей точке',
     onclick: () => {
       const cc = cur(), t2 = clamp(S.t - cc.start, 0, cc.dur);
-      if (Shared.kfList(cc, prop)) { const val = Shared.kfValue(cc, prop, t2); delete cc.kf[prop]; cc[prop] = val; } else Shared.kfSet(cc, prop, t2, cc[prop]);
+      if (Shared.kfList(cc, prop)) { const val = Shared.kfValue(cc, prop, t2); delete cc.kf[prop]; cc[prop] = val; } else Shared.kfSet(cc, prop, t2, cc[prop] ?? PMETA[prop].def);
       commit();
     },
   }, icon('stopwatch'));
@@ -168,7 +193,7 @@ function ctlKfSlider(label, prop, { min, max, step = 1, def }) {
       class: on ? 'on' : '', title: on ? 'Удалить ключевой кадр в этой точке' : 'Добавить ключевой кадр в этой точке',
       onclick: () => {
         const cc = cur(), t2 = clamp(S.t - cc.start, 0, cc.dur);
-        if (Shared.kfHas(cc, prop, t2)) { if (cc.kf[prop].length === 1) { cc[prop] = cc.kf[prop][0].v; delete cc.kf[prop]; } else Shared.kfRemove(cc, prop, t2); }
+        if (Shared.kfHas(cc, prop, t2)) dropKey(cc, prop, t2);
         else Shared.kfSet(cc, prop, t2, Shared.kfValue(cc, prop, t2));
         commit();
       },
@@ -216,13 +241,16 @@ function renderInspector() {
   lastInspKey = key;
   box.innerHTML = '';
   const c = cur();
+  if (!c && S.selFolder && getFolder(S.selFolder)) { $('#inspTitle').textContent = 'Папка: ' + getFolder(S.selFolder).name; box.append(folderSection(getFolder(S.selFolder))); box.scrollTop = keepScroll; return; }
   if (!c) { $('#inspTitle').textContent = 'Проект'; box.append(...projectSections()); box.scrollTop = keepScroll; return; }
-  const typeName = { video: 'Видео', image: 'Картинка', audio: 'Звук', text: 'Текст' }[c.type];
-  $('#inspTitle').textContent = `${typeName}: ${c.type === 'text' ? (c.text.text.split('\n')[0] || 'Текст') : c.name}`;
+  const typeName = { video: 'Видео', image: 'Картинка', audio: 'Звук', text: 'Текст', model3d: '3D-модель' }[c.type];
+  $('#inspTitle').textContent = `${typeName}: ${layerName(c)}`;
   const secs = [];
   const visual = isVisual(c), media = hasMediaSrc(c);
 
+  secs.push(layerSection(c));
   if (c.type === 'text') secs.push(textSection(c));
+  if (c.type === 'model3d') secs.push(modelSection(c));
 
   const timing = [el('div', { class: 'info' }, el('b', {}, 'Старт: '), tc(c.start), el('br'), el('b', {}, 'Длина: '), fmtDur(c.dur) + ' с')];
   if (media) timing.push(ctlSelect('Скорость', [[0.25, '0.25× (замедление)'], [0.5, '0.5×'], [0.75, '0.75×'], [1, '1× (обычная)'], [1.25, '1.25×'], [1.5, '1.5×'], [2, '2× (ускорение)'], [3, '3×'], [4, '4×']],
@@ -230,29 +258,32 @@ function renderInspector() {
   timing.push(
     ctlSlider('Появление, с', { get: () => c.fadeIn, set: (v) => { cur().fadeIn = v; }, min: 0, max: 5, step: 0.1, def: 0, title: 'Плавное появление (картинка и звук)' }),
     ctlSlider('Исчезновение, с', { get: () => c.fadeOut, set: (v) => { cur().fadeOut = v; }, min: 0, max: 5, step: 0.1, def: 0, title: 'Плавное исчезновение (картинка и звук)' }));
-  if (visual) timing.push(ctlSelect('Въезд', [['none', 'Нет'], ['slideL', 'Слева'], ['slideR', 'Справа'], ['slideU', 'Сверху'], ['slideD', 'Снизу']], () => cur().anim, (v) => { cur().anim = v; }));
-  secs.push(section('timing', 'Время и появление', timing, c.type !== 'text'));
-  if (visual) secs.push(transitionsSection(c));
+  secs.push(section('timing', 'Время и затухание', timing, false));
+  if (visual) secs.push(animSection(c));
+  if (canTrans(c)) secs.push(transitionsSection(c));
 
   if (visual) {
     const tr = [
       ctlKfSlider('Масштаб, %', 'scale', { min: 5, max: 400, step: 1, def: 100 }),
       ctlKfSlider('Позиция X, %', 'x', { min: -100, max: 100, step: 0.5, def: 0 }),
       ctlKfSlider('Позиция Y, %', 'y', { min: -100, max: 100, step: 0.5, def: 0 }),
-      ctlKfSlider('Поворот, °', 'rot', { min: -360, max: 360, step: 1, def: 0 }),
+      c.type === 'model3d' && ctlKfSlider('Глубина (Z), %', 'z', { min: -90, max: 300, step: 1, def: 0 }),
+      c.type === 'model3d' && ctlKfSlider('Наклон X, °', 'rotX', { min: -360, max: 360, step: 1, def: 0 }),
+      c.type === 'model3d' && ctlKfSlider('Поворот Y, °', 'rotY', { min: -360, max: 360, step: 1, def: 0 }),
+      ctlKfSlider(c.type === 'model3d' ? 'Крен (Z), °' : 'Поворот, °', 'rot', { min: -360, max: 360, step: 1, def: 0 }),
       ctlKfSlider('Прозрачность, %', 'opacity', { min: 0, max: 100, step: 1, def: 100 }),
-      Object.keys(c.kf || {}).some((p) => ['scale', 'x', 'y', 'rot', 'opacity'].includes(p)) && ctlSelect('Плавность', [['smooth', 'Плавная'], ['linear', 'Линейная'], ['hold', 'Ступенькой']], () => cur().kfEase, (v) => { cur().kfEase = v; }),
+      Object.keys(c.kf || {}).length > 0 && ctlSelect('Плавность по умолчанию', [['smooth', 'Плавная'], ['linear', 'Линейная'], ['hold', 'Ступенькой'], ['cubic.out', 'Кубическая (выход)'], ['cubic.in', 'Кубическая (вход)'], ['cubic.io', 'Кубическая (вход-выход)'], ['back.out', 'С заносом'], ['elastic.out', 'Упругая'], ['bounce.out', 'Отскок']], () => cur().kfEase || 'smooth', (v) => { cur().kfEase = v; }),
       el('div', { class: 'btnrow' },
-        el('button', { class: 'btn' + (c.flipH ? ' on' : ''), onclick: () => { cur().flipH = !cur().flipH; commit(); } }, 'Отразить ↔'),
-        el('button', { class: 'btn' + (c.flipV ? ' on' : ''), onclick: () => { cur().flipV = !cur().flipV; commit(); } }, 'Отразить ↕'),
-        c.type !== 'text' && el('button', { class: 'btn', title: 'Растянуть так, чтобы кадр был заполнен без чёрных полос', onclick: () => fillFrame(cur()) }, 'Заполнить кадр'),
-        el('button', { class: 'btn', onclick: () => { const cc = cur(); Object.assign(cc, { scale: 100, x: 0, y: 0, rot: 0, opacity: 100, flipH: false, flipV: false }); for (const p of ['scale', 'x', 'y', 'rot', 'opacity']) delete cc.kf[p]; commit(); } }, 'Сбросить')),
-      el('div', { class: 'hint' }, 'Секундомер справа включает анимацию: двигайте указатель по таймлайну и меняйте значения — ключевые кадры создаются сами. Клип можно двигать мышкой прямо в окне просмотра.'),
+        c.type !== 'model3d' && el('button', { class: 'btn' + (c.flipH ? ' on' : ''), onclick: () => { cur().flipH = !cur().flipH; commit(); } }, 'Отразить ↔'),
+        c.type !== 'model3d' && el('button', { class: 'btn' + (c.flipV ? ' on' : ''), onclick: () => { cur().flipV = !cur().flipV; commit(); } }, 'Отразить ↕'),
+        c.type !== 'text' && c.type !== 'model3d' && el('button', { class: 'btn', title: 'Растянуть так, чтобы кадр был заполнен без чёрных полос', onclick: () => fillFrame(cur()) }, 'Заполнить кадр'),
+        el('button', { class: 'btn', onclick: () => { const cc = cur(); Object.assign(cc, { scale: 100, x: 0, y: 0, rot: 0, z: 0, rotX: 0, rotY: 0, opacity: 100, flipH: false, flipV: false }); for (const p of ['scale', 'x', 'y', 'rot', 'opacity', 'z', 'rotX', 'rotY']) delete cc.kf[p]; commit(); } }, 'Сбросить')),
+      el('div', { class: 'hint' }, 'Секундомер справа включает анимацию свойства. Кнопка ◆ над таймлайном ставит ключи сразу на все свойства. Клип можно двигать мышкой в окне просмотра' + (c.type === 'model3d' ? '; с Alt (или правой кнопкой) — вращать модель.' : '.')),
     ];
     secs.push(section('transform', 'Положение и размер', tr));
 
     const fx = c.fx;
-    const fxs = [
+    const fxs = c.type === 'model3d' ? null : [
       el('div', { class: 'chips' }, FX_PRESETS.map(([n, p]) => el('button', { class: 'chip', onclick: () => { cur().fx = { ...defaultFx(), ...p }; commit(); } }, n))),
       ctlSlider('Яркость', { get: () => fx.brightness, set: (v) => { cur().fx.brightness = v; }, min: -100, max: 100, def: 0 }),
       ctlSlider('Контраст, %', { get: () => fx.contrast, set: (v) => { cur().fx.contrast = v; }, min: 0, max: 200, def: 100 }),
@@ -262,10 +293,10 @@ function renderInspector() {
       ctlSlider('Сепия, %', { get: () => fx.sepia, set: (v) => { cur().fx.sepia = v; }, min: 0, max: 100, def: 0 }),
       ctlCheck('Негатив', () => fx.invert, (v) => { cur().fx.invert = v; }),
     ];
-    secs.push(section('color', 'Цвет и эффекты', fxs, c.type !== 'text'));
+    if (fxs) secs.push(section('color', 'Цвет и эффекты', fxs, c.type !== 'text'));
   }
 
-  if (visual && c.type !== 'text') secs.push(chromaSection(c));
+  if (visual && c.type !== 'text' && c.type !== 'model3d') secs.push(chromaSection(c));
   if (c.type === 'video') secs.push(stabSection(c));
   if (media) {
     const au = [ctlKfSlider('Громкость, %', 'volume', { min: 0, max: 200, step: 1, def: 100 })];
@@ -406,4 +437,44 @@ function projectSections() {
       el('button', { class: 'btn', onclick: showHelp }, 'Открыть инструкцию'),
     ]),
   ];
+}
+
+/** Настройки 3D-модели. */
+function modelSection(c) {
+  const m = getMedia(c.mediaId), e = m && M3D.cache.get(m.path), model = e && e.model;
+  const mc = () => cur().model, kids = [];
+  if (model) {
+    kids.push(el('div', { class: 'info' }, `Треугольников: ${model.info.tris.toLocaleString('ru-RU')}${model.info.skinned ? ' · есть скелет' : ''}`));
+    if (model.anims.length) {
+      const opts = [['-1', 'Без анимации (поза по умолчанию)'], ...model.anims.map((a, i) => [String(i), `${a.name} (${round(a.dur, 1)} с)`])];
+      kids.push(
+        ctlSelect('Анимация модели', opts, () => String(mc().anim === undefined ? 0 : mc().anim), (v) => { mc().anim = +v; }),
+        ctlSlider('Скорость анимации, ×', { get: () => mc().animSpeed, set: (v) => { mc().animSpeed = v; }, min: 0.1, max: 4, step: 0.05, def: 1 }),
+        ctlCheck('Повторять анимацию', () => mc().loop !== false, (v) => { mc().loop = v; }));
+    } else kids.push(el('div', { class: 'hint' }, 'У этой модели нет встроенной анимации — двигайте и вращайте её ключевыми кадрами (редактор анимации).'));
+  } else if (m && M3D.errorOf(m.path)) kids.push(el('div', { class: 'info err' }, M3D.errorOf(m.path).message));
+  else kids.push(el('div', { class: 'info' }, 'Загружаю модель…'));
+  kids.push(
+    ctlSlider('Вращение вокруг Y, °/с', { get: () => mc().spin, set: (v) => { mc().spin = v; }, min: -360, max: 360, step: 1, def: 0, title: 'Постоянное вращение модели («поворотный стол»)' }),
+    ctlSlider('Перспектива, °', { get: () => mc().fov, set: (v) => { mc().fov = v; }, min: 8, max: 80, step: 1, def: 30, title: 'Угол обзора камеры: меньше — «плоская» модель, больше — сильнее искажение вблизи' }),
+    ctlSlider('Яркость света, %', { get: () => mc().light, set: (v) => { mc().light = v; }, min: 20, max: 200, step: 5, def: 100 }),
+    el('div', { class: 'hint' }, 'Размеры, положение и повороты — в разделе «Положение и размер» (с ключевыми кадрами). Перетаскивание в окне просмотра двигает модель, с зажатым Alt — вращает.'));
+  return section('model', '3D-модель', kids, true);
+}
+
+/** Инспектор выбранной папки. */
+function folderSection(f) {
+  const inner = clipsInFolder(f.id);
+  const total = inner.reduce((a, c) => a + c.dur, 0);
+  return section('folder', 'Папка', [
+    el('div', { class: 'row two' }, el('label', {}, 'Название'), el('input', { type: 'text', value: f.name, maxlength: 80, onchange: (e) => { const v = e.target.value.trim(); if (v) { f.name = v; commit(); } } })),
+    el('div', { class: 'row two' }, el('label', {}, 'Цвет'), el('div', { class: 'chips' }, FOLDER_COLORS.map((col) => el('button', { class: 'swatch' + (f.color === col ? ' on' : ''), style: { background: col }, title: col, onclick: () => { f.color = col; commit(); } })))),
+    ctlCheck('Скрыть папку', () => !!f.off, (v) => { f.off = v; }),
+    el('div', { class: 'info' }, `Слоёв внутри: ${inner.length}`, el('br'), `Суммарная длина: ${fmtDur(total)} с`),
+    el('div', { class: 'btnrow' },
+      el('button', { class: 'btn', onclick: () => newFolder(f.id) }, icon('folderPlus'), 'Папка внутри'),
+      el('button', { class: 'btn', onclick: () => startRename('folder', f.id) }, 'Переименовать'),
+      el('button', { class: 'btn danger', onclick: () => deleteFolder(f.id) }, 'Удалить…')),
+    el('div', { class: 'hint' }, 'Перетащите слои из списка «Слои» на эту папку. Скрытая папка не видна в просмотре и не попадает в видео.'),
+  ]);
 }

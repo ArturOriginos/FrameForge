@@ -87,7 +87,42 @@ function showExport() {
   });
 }
 
-const Export = { onProgress: null };
+const Export = { onProgress: null, cancelled: false };
+
+/** 3D-модели рисует окно программы (WebGL), а не ffmpeg: каждый кадр сохраняется как PNG с прозрачностью,
+    затем ffmpeg накладывает эту последовательность на видео. Вид совпадает с окном просмотра. */
+async function bake3D(clips, w, h, fps, onProgress) {
+  const list = clips.filter((c) => c.type === 'model3d');
+  if (!list.length) return { sequences: {}, dir: null };
+  const info = Shared.layout(clips.filter((c) => !isOff(c)));
+  const total = list.reduce((a, c) => a + Math.max(1, Math.ceil(c.dur * fps - 1e-6)), 0);
+  const dir = await window.ff.framesBegin();
+  const gl3 = new M3D.Gl3D(document.createElement('canvas'));
+  gl3.resize(w, h);
+  const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+  const g2 = c2.getContext('2d'), sequences = {};
+  let done = 0;
+  try {
+    for (const c of list) {
+      const m = getMedia(c.mediaId);
+      if (!m) continue;
+      const model = await M3D.load(m.path);
+      const n = Math.max(1, Math.ceil(c.dur * fps - 1e-6));
+      for (let i = 0; i < n; i++) {
+        if (Export.cancelled) throw new Error('cancelled');
+        const t = c.start + i / fps, st = clipState(c, t, info.get(c.id));
+        gl3.render(model, M3D.paramsFor(model, c, st, t - c.start));
+        g2.clearRect(0, 0, w, h);
+        g2.globalAlpha = st.alpha; g2.drawImage(gl3.canvas, 0, 0, w, h); g2.globalAlpha = 1;
+        const blob = await new Promise((r) => c2.toBlob(r, 'image/png'));
+        await window.ff.framesPut(dir, `m3d_${c.id}_${String(i).padStart(5, '0')}.png`, await blob.arrayBuffer());
+        if (++done % 4 === 0 || done === total) onProgress(done / total);
+      }
+      sequences[c.id] = { dir, pattern: `m3d_${c.id}_%05d.png` };
+    }
+  } catch (e) { await window.ff.framesDrop(dir); throw e; } finally { gl3.dispose(); }
+  return { sequences, dir };
+}
 async function startExport(o) {
   const P = S.proj;
   const out = await window.ff.pickOutput({ defaultName: P.name.replace(/[\\/:*?"<>|]/g, '_'), format: o.format });
@@ -97,19 +132,31 @@ async function startExport(o) {
   const settings = { format: o.format, codec: o.codec, quality: o.quality, preset: o.preset, gpu: !!o.gpu && (o.codec === 'h265' ? S.caps.nvencHevc : S.caps.nvenc), width: w, height: h, fps: outFps(o), audioBitrate: +o.audioBitrate };
   const textImages = {};
   for (const c of P.clips) if (c.type === 'text' && !isOff(c)) textImages[c.id] = renderTextCanvas(c.text, w, h).toDataURL('image/png');
-  const project = { width: P.width, height: P.height, bg: P.bg, tracks: P.tracks, clips: P.clips, media: P.media.map(({ thumb, peaks, ...m }) => m) };
+  const visible = P.clips.filter((c) => !clipHidden(c)); // скрытые слои и папки в видео не попадают
+  const project = { width: P.width, height: P.height, bg: P.bg, tracks: P.tracks, clips: visible, media: P.media.map(({ thumb, peaks, ...m }) => m) };
 
   const bar = el('div', { class: 'bar' }, el('div'));
   const status = el('div', { class: 'info' }, 'Подготовка…');
   const pm = modal({
     title: 'Идёт рендер…', body: [bar, status, el('div', { class: 'hint' }, 'Не закрывайте программу до завершения. Пока идёт рендер, проект можно не трогать.')],
-    buttons: [{ text: 'Отменить рендер', cls: 'danger', onClick: async () => { status.textContent = 'Останавливаю…'; await window.ff.cancelRender(); return false; } }],
+    buttons: [{ text: 'Отменить рендер', cls: 'danger', onClick: async () => { status.textContent = 'Останавливаю…'; Export.cancelled = true; await window.ff.cancelRender(); return false; } }],
   });
+  Export.cancelled = false;
+  let sequences = {};
+  try {
+    status.textContent = 'Подготовка 3D-моделей…';
+    ({ sequences } = await bake3D(visible.filter((c) => !isOff(c)), w, h, settings.fps, (p) => { $('div', bar).style.width = (p * 100).toFixed(1) + '%'; status.textContent = `Подготовка 3D-моделей: ${Math.round(p * 100)}%`; }));
+  } catch (e) {
+    pm.close();
+    if (Export.cancelled || e.message === 'cancelled') toast('Рендер отменён.', 'info'); else modal({ title: 'Не удалось подготовить 3D-модель', body: [el('p', { style: { margin: 0 } }, e.message)], buttons: [{ text: 'Закрыть', cls: 'accent' }] });
+    return;
+  }
+  $('div', bar).style.width = '0%'; status.textContent = 'Подготовка…';
   Export.onProgress = (d) => {
     $('div', bar).style.width = (d.percent * 100).toFixed(1) + '%';
     status.innerHTML = (d.stage && d.stage !== 'Рендер' ? `${d.stage} ` : '') + `<b>${Math.round(d.percent * 100)}%</b>` + (d.eta != null ? ` · осталось ${fmtETA(d.eta)}` : '') + (d.speed ? ` · скорость ${d.speed.toFixed(1)}×` : '');
   };
-  const res = await window.ff.render({ project, settings, textImages, out });
+  const res = await window.ff.render({ project, settings, textImages, sequences, out });
   Export.onProgress = null;
   pm.close();
   if (res.ok) {
@@ -128,6 +175,8 @@ function showHelp() {
     ['Ctrl + D', 'Дублировать клип'], ['Ctrl + Z / Ctrl + Y', 'Отменить / повторить'], ['← / →', 'Кадр назад / вперёд (с Shift — на секунду)'], ['Home / End', 'В начало / в конец'],
     ['+ / −', 'Масштаб таймлайна (также Ctrl + колесо мыши)'], ['N', 'Включить / выключить «магнит»'], ['Alt при перетаскивании', 'Временно отключить магнит'],
     ['Ctrl + S / O / I / E', 'Сохранить / открыть проект / импорт / экспорт'],
+    ['K', 'Ключевой кадр в точке указателя (на всех свойствах клипа)'], ['Alt + ← / →', 'К предыдущему / следующему ключевому кадру'], ['Delete (ключ выбран)', 'Удалить ключевой кадр'],
+    ['F2', 'Переименовать выбранный слой или папку'], ['Alt + перетаскивание (3D)', 'Вращать модель в окне просмотра'],
   ];
   const body = el('div', { class: 'help' },
     el('h3', {}, 'Быстрый старт'),
@@ -141,6 +190,15 @@ function showHelp() {
       el('li', {}, el('b', {}, 'Хромакей и стабилизация. '), 'Выберите клип и включите нужный раздел справа. Для хромакея клип кладут на дорожку выше фона; цвет можно взять «Пипеткой» прямо из кадра.'),
       el('li', {}, el('b', {}, 'Библиотека. '), 'Во вкладке «Библиотека» — заголовки, фоны, оверлеи, стикеры и звуки. Перетащите на таймлайн или нажмите «+».'),
       el('li', {}, el('b', {}, 'Экспорт. '), 'Кнопка «Экспорт»: выберите формат, разрешение (360p–4K), качество, частоту кадров и сохраните файл.')),
+    el('h3', {}, 'Новое: слои, анимация, 3D, плеер, обновления'),
+    el('ul', {},
+      el('li', {}, el('b', {}, 'Слои и папки. '), 'Вкладка «Слои» слева: создавайте папки (в том числе вложенные), переименовывайте двойным кликом, перетаскивайте слои между папками. Глазок скрывает папку или слой — они пропадают и из просмотра, и из видео.'),
+      el('li', {}, el('b', {}, 'Ключевые кадры (как в CapCut). '), 'Выберите клип, поставьте указатель и нажмите ◆ над таймлайном (или K) — ключи появятся на всех свойствах. Ромбики на клипе можно двигать, кнопки ◀ ▶ переходят между ключами, правая кнопка — выбор плавности.'),
+      el('li', {}, el('b', {}, 'Редактор анимации (как в Roblox Studio). '), 'Кнопка «Анимация» над таймлайном: отдельная строка на каждое свойство (позиция, масштаб, поворот, прозрачность, у 3D — ещё глубина и наклоны). Двойной клик по строке — ключ, у каждого ключа своя плавность (линейная, кубическая, отскок, упругая…). Кнопка ● включает автоключ. Свою анимацию можно сохранить как пресет.'),
+      el('li', {}, el('b', {}, 'Готовые анимации. '), 'Инспектор → «Анимации» или Библиотека → «Анимации»: 30 вариантов появления и исчезновения (въезды и выезды, увеличение, уменьшение, отскок, вращение…) и 11 циклических (пульс, покачивание, парение…). Наведите мышь — увидите превью, плитку можно перетащить на клип.'),
+      el('li', {}, el('b', {}, '3D-модели. '), 'Импортируйте GLB, glTF, OBJ или STL (или возьмите из Библиотека → 3D-модели). Масштаб, положение, глубина и повороты анимируются ключами; встроенную анимацию и скелет модели программа проигрывает сама. Alt + мышь в окне просмотра вращает модель.'),
+      el('li', {}, el('b', {}, 'Плеер. '), 'Вкладка «Плеер»: плейлисты, перемотка, громкость, перемешивание, повтор. Мини-плеер внизу слева виден на любой вкладке. Любой трек добавляется на звуковую дорожку кнопкой с плёнкой.'),
+      el('li', {}, el('b', {}, 'Обновления. '), 'Кнопка «Обновления» сверху: программа проверяет новые релизы на GitHub, скачивает и устанавливает их сама.')),
     el('h3', {}, 'Дорожки'),
     el('p', { style: { margin: 0 } }, 'V1–V3 — видео, картинки и текст: чем выше дорожка, тем выше слой в кадре (V3 поверх V1). A1–A2 — звук. Звук видео-клипов играет сам, отдельно его выделять не нужно. Глазок/динамик слева — скрыть дорожку или выключить звук.'),
     el('h3', {}, 'Сочетания клавиш'),

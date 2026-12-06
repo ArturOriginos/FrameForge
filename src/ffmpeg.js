@@ -24,10 +24,15 @@ function run(args) {
 
 /* ---------------------------- анализ файлов ---------------------------- */
 const IMG = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff']);
-const AUD = new Set(['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma', 'aif', 'aiff']);
+const AUD = new Set(['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma', 'aif', 'aiff', 'mka', 'ape', 'amr']);
+const MODELS = new Set(['glb', 'gltf', 'obj', 'stl']);
 
 async function probe(file) {
   const ext = path.extname(file).slice(1).toLowerCase();
+  if (MODELS.has(ext)) { // 3D-модель: ffmpeg не нужен, разбирает файл окно программы
+    if (!fs.existsSync(file)) throw new Error('Файл не найден: ' + path.basename(file));
+    return { kind: 'model', dur: 5, w: 0, h: 0, fps: 0, hasAudio: false, fmt: ext, size: fs.statSync(file).size };
+  }
   const r = await run(['-hide_banner', '-i', file]);
   const s = r.stderr;
   if (!/Stream #/.test(s)) throw new Error('Не удалось прочитать файл: ' + path.basename(file));
@@ -59,7 +64,7 @@ async function probe(file) {
 }
 
 async function thumb(file, kind, dur) {
-  if (kind === 'audio') return null;
+  if (kind === 'audio' || kind === 'model') return null;
   const args = ['-v', 'error'];
   if (kind === 'video') args.push('-ss', String(Math.min(1, dur / 2)));
   args.push('-i', file, '-frames:v', '1', '-vf', 'scale=-2:56', '-f', 'image2pipe', '-vcodec', 'png', '-');
@@ -87,6 +92,30 @@ function peaks(file) {
     p.on('error', () => resolve([]));
     p.on('close', () => { if (n) out.push(Math.round(cur / 327.68)); resolve(out); });
   });
+}
+
+/** Название, исполнитель и длительность аудиофайла (для плейлистов). */
+async function audioMeta(file) {
+  const r = await run(['-hide_banner', '-i', file]);
+  const s = r.stderr;
+  if (!/Stream #\d+:\d+.*: Audio:/.test(s)) throw new Error('В файле нет звука: ' + path.basename(file));
+  const dm = s.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const head = s.split(/Duration:/)[0];
+  const tag = (k) => { const m = head.match(new RegExp('^\\s+' + k + '\\s*:\\s*(.+)$', 'im')); return m ? m[1].trim() : ''; };
+  return { dur: dm ? +dm[1] * 3600 + +dm[2] * 60 + parseFloat(dm[3]) : 0, title: tag('title'), artist: tag('artist') };
+}
+
+/** Перекодирует формат, который не умеет проигрывать окно (WMA, APE и т. п.), в MP3/WAV во временной папке. */
+async function transcodeAudio(file, outDir) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const st = fs.statSync(file);
+  const key = require('crypto').createHash('md5').update(file + '|' + st.size + '|' + st.mtimeMs).digest('hex');
+  const mp3 = CAPS.mp3 !== false;
+  const out = path.join(outDir, key + (mp3 ? '.mp3' : '.wav'));
+  if (fs.existsSync(out) && fs.statSync(out).size > 0) return out;
+  const r = await run(['-y', '-v', 'error', '-i', file, '-vn', '-map', '0:a:0', ...(mp3 ? ['-c:a', 'libmp3lame', '-q:a', '2'] : ['-c:a', 'pcm_s16le']), out]);
+  if (r.code !== 0 || !fs.existsSync(out)) throw new Error('Не удалось преобразовать звук: ' + r.stderr.trim().split('\n').slice(-2).join(' '));
+  return out;
 }
 
 async function capabilities() {
@@ -154,11 +183,13 @@ function visualLayer(c, i, m, inf, inputArgs, ctx) {
   const { P, W, H, FPS, filters } = ctx;
   const kf = (p) => Shared.kfList(c, p);
   const speed = c.speed || 1;
-  const sc0 = kf('scale') ? 1 : (c.scale ?? 100) / 100;
+  const Tl = `(t-${n3(c.start)})`; // секунды от начала клипа
+  const A = Shared.animExpr(c, Tl); // готовые анимации (появление, исчезновение, цикл)
+  const dynScale = !!(kf('scale') || A.sc);
+  const sc0 = dynScale ? 1 : (c.scale ?? 100) / 100;
   const srcW = c.type === 'text' ? W : m.w, srcH = c.type === 'text' ? H : m.h;
   const fit = Math.min(W / srcW, H / srcH);
   const w0 = even(srcW * fit * sc0), h0 = even(srcH * fit * sc0);
-  const Tl = `(t-${n3(c.start)})`; // секунды от начала клипа
   let label = `${i}:v`, seg = [];
   const flush = (name) => { if (!seg.length) seg.push('null'); filters.push(`[${label}]${seg.join(',')}[${name}]`); label = name; seg = []; };
 
@@ -197,17 +228,19 @@ function visualLayer(c, i, m, inf, inputArgs, ctx) {
   if (fx.invert) seg.push('negate');
   if (fx.blur > 0) seg.push(`gblur=sigma=${n3(Math.max(0.1, fx.blur * (W / P.width)), 2)}`, 'format=rgba');
 
-  // поворот (статичный или по ключевым кадрам)
-  if (kf('rot')) {
+  // поворот (статичный, по ключевым кадрам или из готовой анимации)
+  if (kf('rot') || A.rot) {
     const side = even(Math.ceil(Math.hypot(w0, h0)));
-    seg.push(`rotate=a='(${Shared.kfExpr(c, 'rot', Tl)})*PI/180':ow=${side}:oh=${side}:c=black@0`);
+    const base = kf('rot') ? Shared.kfExpr(c, 'rot', Tl) : `(${n3(c.rot || 0, 4)})`;
+    seg.push(`rotate=a='(${A.rot ? `(${base}+${A.rot})` : base})*PI/180':ow=${side}:oh=${side}:c=black@0`);
   } else if (c.rot) {
     const rad = n3((c.rot * Math.PI) / 180, 5);
     seg.push(`rotate=a=${rad}:ow='rotw(${rad})':oh='roth(${rad})':c=black@0`);
   }
   // прозрачность
-  if (kf('opacity')) {
-    const K = `min(1,max(0,(${Shared.kfExpr(c, 'opacity', Tl)})/100))`;
+  if (kf('opacity') || A.al) {
+    const base = kf('opacity') ? Shared.kfExpr(c, 'opacity', Tl) : `(${n3(c.opacity ?? 100, 4)})`;
+    const K = `min(1,max(0,(${base})/100${A.al ? '*' + A.al : ''}))`;
     seg.push('format=rgba');
     flush(`o${i}a`);
     filters.push(`[o${i}a]split[o${i}b][o${i}c]`);
@@ -220,22 +253,20 @@ function visualLayer(c, i, m, inf, inputArgs, ctx) {
   if (inf.fadeIn > 0) seg.push(`fade=t=in:st=${n3(c.start)}:d=${n3(inf.fadeIn)}:alpha=1`);
   if (inf.fadeOut > 0) seg.push(`fade=t=out:st=${n3(Math.max(c.start, c.start + c.dur - inf.fadeOut))}:d=${n3(inf.fadeOut)}:alpha=1`);
   if (inf.tin && inf.tin.kind === 'fade') seg.push(`fade=t=in:st=${n3(inf.tin.t0)}:d=${n3(inf.tin.d)}:alpha=1`);
-  // масштаб по ключевым кадрам
-  if (kf('scale')) {
-    const S = Shared.kfExpr(c, 'scale', Tl);
+  // масштаб: по ключевым кадрам и/или из готовой анимации
+  if (dynScale) {
+    const base = kf('scale') ? Shared.kfExpr(c, 'scale', Tl) : `(${n3(c.scale ?? 100, 4)})`;
+    const S = A.sc ? `(${base}*${A.sc})` : base;
     seg.push(`scale=w='max(2,trunc(iw*(${S})/200)*2)':h='max(2,trunc(ih*(${S})/200)*2)':eval=frame:flags=bicubic`);
   }
   flush(`c${i}`);
 
-  // позиция: ключевые кадры, «въезд» клипа и переходы
+  // позиция: ключевые кадры, готовые анимации и переходы
   const Xe = Shared.kfExpr(c, 'x', Tl), Ye = Shared.kfExpr(c, 'y', Tl);
   let xe = `(${W}-w)/2+` + (Xe ? `(${Xe})*${n3(W / 100, 4)}` : `(${n3(((c.x || 0) / 100) * W, 2)})`);
   let ye = `(${H}-h)/2+` + (Ye ? `(${Ye})*${n3(H / 100, 4)}` : `(${n3(((c.y || 0) / 100) * H, 2)})`);
-  if (c.anim && c.anim !== 'none') {
-    const q = `pow(1-min(1,max(0,(t-${n3(c.start)})/${Shared.ANIM_DUR})),2)`;
-    if (c.anim === 'slideL') xe += `-${W}*${q}`; else if (c.anim === 'slideR') xe += `+${W}*${q}`;
-    else if (c.anim === 'slideU') ye += `-${H}*${q}`; else if (c.anim === 'slideD') ye += `+${H}*${q}`;
-  }
+  if (A.dx) xe += `+${W}*${A.dx}`;
+  if (A.dy) ye += `+${H}*${A.dy}`;
   const tq = (tr) => `pow(1-min(1,max(0,(t-${n3(tr.t0)})/${n3(tr.d)})),2)`;
   if (inf.tin && (inf.tin.kind === 'slide' || inf.tin.kind === 'push')) {
     xe += `+(${inf.tin.dx})*${W}*${tq(inf.tin)}`; ye += `+(${inf.tin.dy})*${H}*${tq(inf.tin)}`;
@@ -255,7 +286,7 @@ function buildRender(req, tmpDir) {
   const off = new Set(P.tracks.filter((t) => t.off).map((t) => t.id));
   const vTracks = P.tracks.filter((t) => t.kind === 'video').map((t) => t.id).reverse(); // снизу вверх
   const rank = (id) => vTracks.indexOf(id);
-  const clips = P.clips.filter((c) => !off.has(c.track) && c.dur > 0.01);
+  const clips = P.clips.filter((c) => !off.has(c.track) && !c.hidden && c.dur > 0.01).map((c) => Shared.migrateClip({ ...c }));
   const duration = clips.reduce((mx, c) => Math.max(mx, c.start + c.dur), 0);
   if (!(duration > 0)) throw new Error('Таймлайн пуст — добавьте хотя бы один клип.');
 
@@ -269,8 +300,18 @@ function buildRender(req, tmpDir) {
 
   for (const c of order) {
     const m = c.type === 'text' ? null : media.get(c.mediaId);
-    if (c.type !== 'text' && !m) continue;
+    if (c.type !== 'text' && c.type !== 'model3d' && !m) continue;
     const inf = layout.get(c.id);
+    if (c.type === 'model3d') { // 3D-модель: окно программы заранее отрисовало её в PNG-кадры с прозрачностью
+      const seq = req.sequences && req.sequences[c.id];
+      if (!seq || audioOnly) continue;
+      inputs.push('-framerate', String(FPS), '-start_number', '0', '-t', n3(c.dur + BUF), '-i', path.join(seq.dir, seq.pattern));
+      const k = idx++;
+      filters.push(`[${k}:v]format=rgba,setpts=PTS-STARTPTS+${n3(c.start)}/TB[m3d${k}]`);
+      filters.push(`[${cur}][m3d${k}]overlay=0:0:eof_action=pass:enable='between(t,${n3(c.start)},${n3(c.start + c.dur)})'[v${++vi}]`);
+      cur = 'v' + vi;
+      continue;
+    }
     const speed = c.speed || 1, span = c.dur * speed;
     const wantV = !audioOnly && c.type !== 'audio';
     const wantA = !noAudio && ((c.type === 'video' && m.hasAudio && !c.mute) || c.type === 'audio');
@@ -407,4 +448,4 @@ function startRender(plan, onProgress) {
   return { done, cancel() { cancelled = true; if (proc) proc.kill('SIGKILL'); } };
 }
 
-module.exports = { setBinary, probe, thumb, peaks, frame, capabilities, buildRender, startRender };
+module.exports = { setBinary, probe, thumb, peaks, frame, audioMeta, transcodeAudio, capabilities, buildRender, startRender, MODELS, AUD };
