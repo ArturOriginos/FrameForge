@@ -4,6 +4,7 @@ function loadProject(p, file) {
   if (S.playing) Pre.pause();
   S.proj = Object.assign(newProject(), p);
   S.proj.clips.forEach(fixClip);
+  ensureTracks(S.proj);
   if (!Array.isArray(S.proj.folders)) S.proj.folders = [];
   fixFolders();
   S.file = file || null;
@@ -57,6 +58,7 @@ const CMD = {
   delFolder: () => { if (S.selFolder && getFolder(S.selFolder)) deleteFolder(S.selFolder); else toast('Сначала выберите папку в списке слоёв.', 'info'); },
   foldersToggle: toggleOpenAll,
   trans: () => applyTransition('fade', 1),
+  addVTrack: () => addTrack('video'), addATrack: () => addTrack('audio'),
   zoomIn: () => setZoom(S.zoom * 1.35), zoomOut: () => setZoom(S.zoom / 1.35),
   zoomFit: () => { const w = $('#tlScroll').clientWidth - HEAD - 40; setZoom(clamp(w / Math.max(10, projEnd()), 6, 500)); $('#tlScroll').scrollLeft = 0; },
 };

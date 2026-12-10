@@ -348,7 +348,9 @@ function buildRender(req, tmpDir) {
       if (inf.afadeOut > 0) a.push(`afade=t=out:st=${n3(Math.max(0, c.dur - inf.afadeOut))}:d=${n3(inf.afadeOut)}`);
       const ms = Math.round(c.start * 1000);
       if (ms > 0) a.push(`adelay=${ms}|${ms}`);
-      a.push(`apad=whole_dur=${n3(duration)}`, `atrim=0:${n3(duration)}`);
+      // После adelay у звука из видео первые кадры остаются без отметок времени (pts=NOPTS), и atrim
+      // отбрасывает всё, что идёт после них: звук пропадал или съезжал в начало. Пересчитываем отметки по числу сэмплов.
+      a.push('asetpts=N/SR/TB', `apad=whole_dur=${n3(duration)}`, `atrim=0:${n3(duration)}`);
       filters.push(`[${i}:a]${a.join(',')}[a${i}]`);
       aLabels.push(`[a${i}]`);
     }

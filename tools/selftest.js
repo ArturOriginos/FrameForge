@@ -42,7 +42,7 @@ let media = [];
 
 async function render(name, clips, settings = S0, opts = {}) {
   const out = P(`${name}.${settings.format}`);
-  const proj = { width: 320, height: 180, fps: 25, bg: '#000000', media, clips, tracks };
+  const proj = { width: 320, height: 180, fps: 25, bg: '#000000', media, clips, tracks: opts.tracks || tracks };
   const { args, duration, pre, cwd } = ff.buildRender({ project: proj, settings, textImages: opts.textImages || {}, sequences: opts.sequences, out, caps: opts.caps }, tmp);
   const job = ff.startRender({ args, duration, pre, cwd }, () => {});
   const res = await job.done;
@@ -118,6 +118,23 @@ async function render(name, clips, settings = S0, opts = {}) {
   check('переход между картинкой и текстом: рендер', fs.statSync(f).size > 500);
   const ra = await render('tr_audio', [V('a', 'v.mp4', 'V1', 0, 3), V('b', 'v.mp4', 'V1', 3, 3, { trans: { type: 'fade', dur: 1 } })]);
   check('переход: звук в стыке затухает', rms(ra.out, 2.95, 3.05) < rms(ra.out, 1.0, 1.5) - 6, `${rms(ra.out, 2.95, 3.05).toFixed(1)} дБ в стыке против ${rms(ra.out, 1.0, 1.5).toFixed(1)}`);
+  // звук клипа с «входом» (in>0) после перехода: раньше после adelay кадры оставались без отметок времени (NOPTS),
+  // atrim выбрасывал их, и звук второго клипа пропадал (а у соседа играл поверх него)
+  const rb = await render('tr_audio_in', [V('a', 'v.mp4', 'V1', 0, 4), V('b', 'v.mp4', 'V1', 4, 4, { in: 2, trans: { type: 'fade', dur: 1 } })]);
+  check('переход + вход в клип: звук второго клипа не пропадает', rms(rb.out, 5.0, 7.5) > -40 && rms(rb.out, 5.0, 7.5) > rms(rb.out, 1.0, 1.5) - 12, `${rms(rb.out, 5.0, 7.5).toFixed(1)} дБ во втором клипе против ${rms(rb.out, 1.0, 1.5).toFixed(1)} в первом`);
+
+  // ---------- дополнительные дорожки (V4, A3…) ----------
+  console.log('\n— Дополнительные дорожки —');
+  const tracks5 = [{ id: 'V4', kind: 'video' }, { id: 'V3', kind: 'video' }, { id: 'V2', kind: 'video' }, { id: 'V1', kind: 'video' }, { id: 'A1', kind: 'audio' }, { id: 'A2', kind: 'audio' }, { id: 'A3', kind: 'audio' }];
+  const ex = [V('lo', 'red6.mp4', 'V1', 0, 3), V('hi', 'blue6.mp4', 'V4', 0, 3)];
+  f = (await render('extra_v', ex, S0, { tracks: tracks5 })).out;
+  check('V4 лежит поверх V1', near(pixel(f, 1.5, 160, 90), [32, 48, 224]), fmt(pixel(f, 1.5, 160, 90)));
+  f = (await render('extra_v_off', ex, S0, { tracks: tracks5.map((t) => (t.id === 'V4' ? { ...t, off: true } : t)) })).out;
+  check('скрытая V4: виден нижний слой', near(pixel(f, 1.5, 160, 90), [224, 32, 32]), fmt(pixel(f, 1.5, 160, 90)));
+  const aOn = await render('extra_a', [{ ...base, id: 'x3', type: 'audio', mediaId: 'tone.wav', track: 'A3', start: 0, dur: 3, in: 0 }], S0, { tracks: tracks5 });
+  check('звук с дорожки A3 попадает в видео', rms(aOn.out, 0.5, 2.5) > -40, rms(aOn.out, 0.5, 2.5).toFixed(1) + ' дБ');
+  const aOff = await render('extra_a_off', [V('bg', 'red6.mp4', 'V1', 0, 3), { ...base, id: 'x3', type: 'audio', mediaId: 'tone.wav', track: 'A3', start: 0, dur: 3, in: 0 }], S0, { tracks: tracks5.map((t) => (t.id === 'A3' ? { ...t, off: true } : t)) });
+  check('выключенная дорожка A3 — тишина', rms(aOff.out, 0.5, 2.5) < -80, rms(aOff.out, 0.5, 2.5).toFixed(1) + ' дБ');
 
   // ---------- 3. ключевые кадры ----------
   console.log('\n— Ключевые кадры —');

@@ -9,7 +9,9 @@ const isFree = (trackId, start, dur, ignoreId) => !S.proj.clips.some((o) => o.tr
 const trackEnd = (id) => S.proj.clips.filter((c) => c.track === id).reduce((m, c) => Math.max(m, clipEnd(c)), 0);
 
 function pickTrack(kind, start, dur, high) {
-  const order = kind === 'audio' ? ['A1', 'A2'] : high ? ['V2', 'V3', 'V1'] : ['V1', 'V2', 'V3'];
+  // видео — снизу вверх (V1, V2…); «высокие» клипы (текст, 3D) сначала пробуют дорожки выше самой нижней
+  const vids = videoIdsBottomUp();
+  const order = kind === 'audio' ? tracksOf('audio').map((t) => t.id) : high && vids.length > 1 ? [...vids.slice(1), vids[0]] : vids;
   for (const id of order) if (isFree(id, start, dur)) return { track: id, start };
   return { track: order[0], start: trackEnd(order[0]) };
 }
@@ -66,6 +68,7 @@ function renderTimeline() {
   rows.innerHTML = '';
   $('#timeline').classList.toggle('mode-anim', S.mode === 'anim');
   if (S.mode === 'anim') { renderAnimRows(rows, W); updatePlayhead(); return; }
+  const lastVideo = tracksOf('video').slice(-1)[0];
   for (const tr of S.proj.tracks) {
     const lane = el('div', { class: 'lane', style: { width: W + 'px' }, 'data-track': tr.id });
     bindLane(lane, tr);
@@ -75,8 +78,12 @@ function renderTimeline() {
       class: 'tbtn', title: tr.kind === 'video' ? (tr.off ? 'Показать дорожку' : 'Скрыть дорожку (картинка и звук)') : (tr.off ? 'Включить звук дорожки' : 'Выключить звук дорожки'),
       onclick: () => { tr.off = !tr.off; commit(); },
     }, icon(tr.kind === 'video' ? (tr.off ? 'eyeOff' : 'eye') : (tr.off ? 'volumeOff' : 'volume')));
-    rows.append(el('div', { class: `trow ${tr.kind}${tr.off ? ' off' : ''}` },
-      el('div', { class: 'thead' }, el('b', {}, tr.id), el('span', { class: 'tname' }, tr.kind === 'video' ? 'Видео' : 'Звук'), btn), lane));
+    const del = el('button', {
+      class: 'tbtn tdel', title: tracksOf(tr.kind).length <= 1 ? 'Последнюю дорожку удалить нельзя' : `Удалить дорожку ${tr.id}`,
+      onclick: () => removeTrack(tr.id),
+    }, icon('x'));
+    rows.append(el('div', { class: `trow ${tr.kind}${tr.off ? ' off' : ''}${tr === lastVideo ? ' vlast' : ''}` },
+      el('div', { class: 'thead' }, el('b', {}, tr.id), el('span', { class: 'tname' }, tr.kind === 'video' ? 'Видео' : 'Звук'), btn, del), lane));
   }
   updatePlayhead();
 }
@@ -392,7 +399,7 @@ function duplicateSel() {
   d.start = clipEnd(c);
   if (!isFree(c.track, d.start, d.dur)) {
     const kind = trackOf(c.track).kind;
-    const t = pickTrack(kind, d.start, d.dur, c.track !== 'V1');
+    const t = pickTrack(kind, d.start, d.dur, c.track !== videoIdsBottomUp()[0]);
     d.track = t.track; d.start = t.start;
   }
   S.proj.clips.push(d);

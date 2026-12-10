@@ -116,6 +116,51 @@ const clipEnd = (c) => c.start + c.dur;
 const getMedia = (id) => S.proj.media.find((m) => m.id === id);
 const getClip = (id) => S.proj.clips.find((c) => c.id === id);
 const trackOf = (id) => S.proj.tracks.find((t) => t.id === id);
+
+/* ====== дорожки: добавление, удаление, проверка ====== */
+const MAX_TRACKS = 16; // дорожек каждого вида
+const tracksOf = (kind) => S.proj.tracks.filter((t) => t.kind === kind);
+/** Видеодорожки снизу вверх (самая нижняя первой): в таком порядке клипы ложатся друг на друга. */
+const videoIdsBottomUp = () => tracksOf('video').map((t) => t.id).reverse();
+/** Свободное имя: V4, V5… / A3, A4… (номер больше любого, что был в проекте). */
+function nextTrackId(kind) {
+  const p = kind === 'video' ? 'V' : 'A', re = new RegExp('^' + p + '(\\d+)$');
+  let n = 0;
+  for (const id of [...S.proj.tracks.map((t) => t.id), ...S.proj.clips.map((c) => c.track)]) { const m = re.exec(id || ''); if (m) n = Math.max(n, +m[1]); }
+  return p + (n + 1);
+}
+/** Новая видеодорожка ложится выше всех остальных, звуковая — ниже всех. */
+function addTrack(kind) {
+  if (tracksOf(kind).length >= MAX_TRACKS) { toast(`Больше ${MAX_TRACKS} ${kind === 'video' ? 'видеодорожек' : 'звуковых дорожек'} добавить нельзя.`, 'info'); return null; }
+  const t = { id: nextTrackId(kind), kind, off: false };
+  if (kind === 'video') S.proj.tracks.unshift(t); else S.proj.tracks.push(t);
+  commit();
+  const sc = $('#tlScroll');
+  if (sc) sc.scrollTop = kind === 'video' ? 0 : sc.scrollHeight;
+  return t;
+}
+async function removeTrack(id) {
+  const t = trackOf(id);
+  if (!t) return;
+  if (tracksOf(t.kind).length <= 1) { toast(`Нужна хотя бы одна ${t.kind === 'video' ? 'видеодорожка' : 'звуковая дорожка'} — последнюю удалить нельзя.`, 'info', 3500); return; }
+  const n = S.proj.clips.filter((c) => c.track === id).length;
+  if (n && !(await confirmBox('Удалить дорожку?', `На дорожке ${id} клипов: ${n}. Они удалятся вместе с ней. Это можно отменить кнопкой «Отменить».`, 'Удалить', 'danger'))) return;
+  S.proj.clips = S.proj.clips.filter((c) => c.track !== id);
+  S.proj.tracks = S.proj.tracks.filter((x) => x.id !== id);
+  if (S.sel && !getClip(S.sel)) S.sel = null;
+  S.kfSel = null;
+  commit();
+}
+/** Проект из файла или из истории: у каждого клипа есть своя дорожка, и есть хотя бы по одной дорожке каждого вида. */
+function ensureTracks(p) {
+  p.tracks = (Array.isArray(p.tracks) ? p.tracks : []).filter((t) => t && t.id && (t.kind === 'video' || t.kind === 'audio')).map((t) => ({ ...t, off: !!t.off }));
+  const put = (t) => { if (t.kind === 'video') p.tracks.unshift(t); else p.tracks.push(t); };
+  for (const c of p.clips || []) {
+    if (c.track && !p.tracks.some((t) => t.id === c.track)) put({ id: c.track, kind: c.type === 'audio' ? 'audio' : 'video', off: false });
+  }
+  if (!p.tracks.some((t) => t.kind === 'video')) put({ id: 'V1', kind: 'video', off: false });
+  if (!p.tracks.some((t) => t.kind === 'audio')) put({ id: 'A1', kind: 'audio', off: false });
+}
 const projEnd = () => S.proj.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
 const isVisual = (c) => c && c.type !== 'audio';
 const canTrans = (c) => isVisual(c) && c.type !== 'model3d';
@@ -184,6 +229,7 @@ function commit(refresh = true) {
 function applySnap(s) {
   Object.assign(S.proj, JSON.parse(s));
   S.proj.clips.forEach(fixClip);
+  ensureTracks(S.proj);
   if (S.sel && !getClip(S.sel)) S.sel = null;
   Pre.resize();
   refreshAll();
